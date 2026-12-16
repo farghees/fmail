@@ -110,7 +110,7 @@ test("the report escapes data, shows no credentials and switches language", () =
 	assert.ok(!ms.includes("<script>alert"), "name escaped");
 	assert.ok(!ms.includes("<b>Hi</b>"), "subject escaped");
 	assert.match(ms, /Setiap emel lama anda ada di Groupware selepas salinan kedua\. Jika ada yang tiada, kami betulkan dalam 5 hari bekerja, atau pulangkan 3 bulan yuran pertama\./);
-	assert.match(ms, /❌ Hilang 1/);
+	assert.match(ms, /❌ <span class="w">Hilang <\/span>1/);
 	assert.match(m.renderReportHtml({ ...report, verdict: "pass" }, "ms", "n", "t"), /Tiada Emel Hilang ✅/);
 	assert.match(m.renderReportHtml(report, "en", "n", "t"), /Every one of your old emails is in Groupware/);
 	assert.equal(m.reportLang("en"), "en");

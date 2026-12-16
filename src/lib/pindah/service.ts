@@ -150,8 +150,9 @@ export async function getJobView(env: Env, jobId: string): Promise<PindahJobView
 		targetAddress: row.targetAddress,
 		hasCredentials: !!row.passwordEnc,
 		error: row.error,
-		copy1: copyView(row.copy1ImportId, imports),
-		copy2: copyView(row.copy2ImportId, imports),
+		// A row that failed before its import existed only holds the claim marker; there is nothing to show.
+		copy1: row.error && row.copy1ImportId === CLAIMING ? null : copyView(row.copy1ImportId, imports),
+		copy2: row.error && row.copy2ImportId === CLAIMING ? null : copyView(row.copy2ImportId, imports),
 		verifyState: row.verifyState,
 		verifyError: row.verifyError,
 		verifiedAt: row.verifiedAt?.toISOString() ?? null,

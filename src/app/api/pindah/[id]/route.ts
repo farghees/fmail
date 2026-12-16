@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: Params) {
 		const id = (await params).id;
 		// Polling doubles as a nudge: rows waiting on the per-host limit start without waiting for the 5-minute cron.
 		const { phase } = await getJob(access.env, id);
-		if (phase !== "draft" && phase !== "completed") await advanceJob(access.env, id).catch((error) => console.error("Pindah advance failed", error));
+		if (phase === "copy1" || phase === "copy2") await advanceJob(access.env, id).catch((error) => console.error("Pindah advance failed", error));
 		const job = await getJobView(access.env, id);
 		// Existing mailboxes on the job's domain, offered as targets so a customer's mailbox is not created twice.
 		const existing = job.domainId ? await getDb(access.env).select({ localPart: mailboxes.localPart }).from(mailboxes).where(eq(mailboxes.domainId, job.domainId)) : [];

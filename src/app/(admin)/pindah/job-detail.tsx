@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type { PindahCopyView, PindahJobView, PindahRowView } from "@/lib/pindah/types";
 import { addRows, deleteJob, fetchJob, parseCsv, PRESETS, removeRow, reportUrl, runAction } from "./utils";
 import type { NewRow, PresetKey, RowResult } from "./utils";
 
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
 
 export function PindahJobDetail({ id, onBack }: { id: string; onBack: () => void }) {
 	const { t } = useLanguage();
@@ -29,7 +30,7 @@ export function PindahJobDetail({ id, onBack }: { id: string; onBack: () => void
 	const del = useMutation({ mutationFn: () => deleteJob(id), onSuccess: onBack });
 	const [copied, setCopied] = useState(false);
 	const job = query.data?.job;
-	if (!job) return <div className="space-y-4"><Button variant="outline" onClick={onBack}>{t("pindah.back")}</Button>{query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}</div>;
+	if (!job) return <div className="space-y-4"><Button variant="outline" onClick={onBack}>{t("pindah.back")}</Button>{query.error ? <p role="alert" className="text-sm text-red-700">{query.error.message}</p> : <SkeletonRows />}</div>;
 	const error = act.error ?? del.error;
 	const verifying = job.rows.some((row) => row.verifyState === "running");
 
@@ -38,7 +39,7 @@ export function PindahJobDetail({ id, onBack }: { id: string; onBack: () => void
 			<Button variant="outline" size="sm" onClick={onBack}>← {t("pindah.back")}</Button>
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
-					<h1 className="break-words text-2xl font-medium text-neutral-900 md:text-3xl">{job.name}</h1>
+					<h2 className="break-words text-2xl font-medium text-neutral-900 md:text-3xl">{job.name}</h2>
 					<p className="text-sm text-neutral-500">{job.domainHostname}</p>
 				</div>
 				<Badge variant={job.phase === "completed" ? "success" : "secondary"}>{t(`pindah.phase.${job.phase}`)}</Badge>

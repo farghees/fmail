@@ -10,7 +10,7 @@ const text = {
 		title: "Laporan Pindah Emel", company: "Syarikat", domain: "Domain", date: "Tarikh laporan", copy2: "Salinan kedua siap",
 		pass: "Tiada Emel Hilang ✅", fail: "Ada emel yang belum sampai ❌", pending: "Pengesahan belum selesai",
 		passNote: "Setiap emel di pelayan lama telah disahkan ada di Groupware.", failNote: "Sebahagian emel belum ditemui di Groupware. Kami akan membetulkannya.", pendingNote: "Laporan ini akan lengkap selepas semua peti mel disahkan.",
-		folder: "Folder", old: "Pelayan lama", now: "Dalam Groupware", status: "Status", ok: "✅ Sama", missing: (n: number) => `❌ Hilang ${n}`,
+		folder: "Folder", old: "Pelayan lama", now: "Dalam Groupware", status: "Status", ok: "✅<span class=\"w\"> Sama</span>", missing: (n: number) => `❌ <span class=\"w\">Hilang </span>${n}`,
 		unreadable: "Folder ini tidak boleh dibuka di pelayan lama (bukan folder emel sebenar); tidak dikira.", notVerified: "Peti mel ini belum disahkan.",
 		missingList: "Senarai emel hilang", more: (n: number) => `…dan ${n} lagi`, noSubject: "(tiada subjek)", totals: "Jumlah", mailbox: "Peti mel",
 		promiseTitle: "Jaminan G1 — Tiada Emel Hilang",
@@ -21,7 +21,7 @@ const text = {
 		title: "Email Migration Report", company: "Company", domain: "Domain", date: "Report date", copy2: "Second copy finished",
 		pass: "No Email Lost ✅", fail: "Some emails have not arrived ❌", pending: "Verification not finished",
 		passNote: "Every email on the old server was verified to be in Groupware.", failNote: "Some emails were not found in Groupware yet. We will fix this.", pendingNote: "This report is complete once every mailbox has been verified.",
-		folder: "Folder", old: "Old server", now: "In Groupware", status: "Status", ok: "✅ Equal", missing: (n: number) => `❌ Missing ${n}`,
+		folder: "Folder", old: "Old server", now: "In Groupware", status: "Status", ok: "✅<span class=\"w\"> Equal</span>", missing: (n: number) => `❌ <span class=\"w\">Missing </span>${n}`,
 		unreadable: "This folder cannot be opened on the old server (not a real mail folder); not counted.", notVerified: "This mailbox has not been verified yet.",
 		missingList: "Missing emails", more: (n: number) => `…and ${n} more`, noSubject: "(no subject)", totals: "Total", mailbox: "Mailbox",
 		promiseTitle: "G1 guarantee — No Email Lost",
@@ -74,6 +74,7 @@ h1{margin:0 0 4px;font-size:22px}h2{margin:0 0 10px;font-size:15px;word-break:br
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #eef0f4;vertical-align:top}th{color:#6b7280;font-weight:600;font-size:12px}.n{text-align:right;white-space:nowrap}
 tr.bad td{background:#fef2f2}tr.total td{font-weight:700;border-bottom:0}.note{color:#6b7280;font-size:13px}.id{color:#6b7280;font-size:12px;word-break:break-all}details{margin-top:6px;font-size:13px}ul{margin:6px 0 0;padding-left:18px}
 .promise{background:#fff;border-left:4px solid #2563eb;border-radius:12px;padding:14px 16px;margin-top:20px}.promise h3{margin:0 0 4px;font-size:15px}.foot{margin-top:24px;color:#9ca3af;font-size:12px;text-align:center}
+@media (max-width:480px){.w{display:none}th,td{padding:8px 4px}table{font-size:13px}}
 @media print{body{background:#fff}.tools{display:none}.card,.promise{box-shadow:none;border:1px solid #e5e7eb;break-inside:avoid}}
 </style></head><body><main><header><div><h1>${t.title}</h1><div class="meta"><b>${t.company}:</b> ${escapeHtml(report.name)}<br>${report.domainHostname ? `<b>${t.domain}:</b> ${escapeHtml(report.domainHostname)}<br>` : ""}<b>${t.date}:</b> ${fmtDate(report.generatedAt, lang)}<br><b>${t.copy2}:</b> ${fmtDate(report.copy2FinishedAt, lang)}</div></div><div class="tools"><a href="/pindah-report/${encodeURIComponent(token)}?lang=${other}">${t.lang}</a><button type="button" id="print">${t.print}</button></div></header>
 <div class="verdict ${report.verdict}"><strong>${verdict[0]}</strong>${verdict[1]}</div>${mailboxes}
