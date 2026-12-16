@@ -74,7 +74,7 @@ h1{margin:0 0 4px;font-size:22px}h2{margin:0 0 10px;font-size:15px;word-break:br
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #eef0f4;vertical-align:top}th{color:#6b7280;font-weight:600;font-size:12px}.n{text-align:right;white-space:nowrap}
 tr.bad td{background:#fef2f2}tr.total td{font-weight:700;border-bottom:0}.note{color:#6b7280;font-size:13px}.id{color:#6b7280;font-size:12px;word-break:break-all}details{margin-top:6px;font-size:13px}ul{margin:6px 0 0;padding-left:18px}
 .promise{background:#fff;border-left:4px solid #2563eb;border-radius:12px;padding:14px 16px;margin-top:20px}.promise h3{margin:0 0 4px;font-size:15px}.foot{margin-top:24px;color:#9ca3af;font-size:12px;text-align:center}
-@media (max-width:480px){.w{display:none}th,td{padding:8px 4px}table{font-size:13px}}
+@media (max-width:480px){.w{display:none}th,td{padding:8px 4px}table{font-size:13px}th{font-size:11px}th.n{white-space:normal}}
 @media print{body{background:#fff}.tools{display:none}.card,.promise{box-shadow:none;border:1px solid #e5e7eb;break-inside:avoid}}
 </style></head><body><main><header><div><h1>${t.title}</h1><div class="meta"><b>${t.company}:</b> ${escapeHtml(report.name)}<br>${report.domainHostname ? `<b>${t.domain}:</b> ${escapeHtml(report.domainHostname)}<br>` : ""}<b>${t.date}:</b> ${fmtDate(report.generatedAt, lang)}<br><b>${t.copy2}:</b> ${fmtDate(report.copy2FinishedAt, lang)}</div></div><div class="tools"><a href="/pindah-report/${encodeURIComponent(token)}?lang=${other}">${t.lang}</a><button type="button" id="print">${t.print}</button></div></header>
 <div class="verdict ${report.verdict}"><strong>${verdict[0]}</strong>${verdict[1]}</div>${mailboxes}
