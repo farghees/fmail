@@ -374,6 +374,12 @@
         "ALTER TABLE `users` ADD `google_email` varchar(191);",
         "ALTER TABLE `google_auth_flows` ADD `name` varchar(191);"
       ]
+    },
+    {
+      "name": "0017_ai_access.sql",
+      "statements": [
+        "ALTER TABLE `users` ADD `ai_enabled` boolean NOT NULL DEFAULT true;"
+      ]
     }
   ]
 }

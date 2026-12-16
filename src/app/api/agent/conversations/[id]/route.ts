@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { agentConversations } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
 import { getCurrentUser } from "@/lib/auth/cookies";
+import { aiAccessError } from "@/lib/agent/access";
 import { getAgentChatHistory } from "@/lib/agent/chat";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
@@ -12,6 +13,8 @@ export async function GET(request: Request, { params }: Params) {
 	const env = getEnv();
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+	const aiDenied = aiAccessError(user);
+	if (aiDenied) return aiDenied;
 	const { id } = await params;
 	const mailboxId = new URL(request.url).searchParams.get("mailboxId");
 	if (!mailboxId) return Response.json({ error: "Mailbox required" }, { status: 400 });
@@ -23,6 +26,8 @@ export async function DELETE(request: Request, { params }: Params) {
 	const env = getEnv();
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+	const aiDenied = aiAccessError(user);
+	if (aiDenied) return aiDenied;
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
 	const { id } = await params;
 	await getDb(env).delete(agentConversations).where(and(eq(agentConversations.id, id), eq(agentConversations.userId, user.id)));

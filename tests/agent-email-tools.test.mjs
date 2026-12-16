@@ -76,7 +76,7 @@ test("assistant reads mail, creates an editable reply draft, and invokes tools t
 	t.after(() => server.close());
 	const address = server.address();
 	const env = { DB: database, BUCKET: { get: async () => null, delete: async () => {} }, AI_BASE_URL: `http://127.0.0.1:${address.port}/v1`, AI_API_KEY: "test-key", AI_MODEL: "test-model" };
-	const context = { env, user: { id: "user-1", email: "owner@example.com", role: "user" }, mailboxId: "mailbox-1", origin: "chat" };
+	const context = { env, user: { id: "user-1", email: "owner@example.com", role: "user", aiEnabled: true }, mailboxId: "mailbox-1", origin: "chat" };
 
 	const direct = { ...context, origin: "mcp" };
 	const listed = await runEmailTool(context, "list_emails", { folder: "inbox", limit: 20 });
@@ -155,7 +155,7 @@ async function paginationContext(t) {
 			('foreign-email', 'user-2', 'mailbox-2', 'inbound', 'sender@example.net', 'other@example.com', 'Other mailbox', 'Private', 'received', 5),
 			('private-draft', 'user-2', 'mailbox-1', 'outbound', 'owner@example.com', 'sender@example.net', 'Other user draft', 'Private', 'draft', 6);
 	`);
-	return { env: { DB: database }, user: { id: "user-1", email: "owner@example.com", role: "user" }, mailboxId: "mailbox-1", origin: "chat" };
+	return { env: { DB: database }, user: { id: "user-1", email: "owner@example.com", role: "user", aiEnabled: true }, mailboxId: "mailbox-1", origin: "chat" };
 }
 
 test("email pagination starts with an omitted or null cursor and follows returned cursors", async (t) => {

@@ -38,6 +38,7 @@ export async function GET(request: Request, { params }: AccountRouteParams) {
 			canManageUsers: account.canManageUsers,
 			calendarEnabled: account.calendarEnabled,
 			driveEnabled: account.driveEnabled,
+			aiEnabled: account.aiEnabled,
 			driveQuotaGb: account.driveQuotaBytes === null ? null : Number(account.driveQuotaBytes) / GIB,
 			driveDefaultQuotaGb: (await getDriveDefaultQuota(getDb(access.env))) / GIB,
 			driveUsedBytes: await getDriveStorageUsed(getDb(access.env), account.id),
@@ -135,6 +136,7 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 		...(actorIsPrimary && parsed.data.canManageUsers !== undefined ? { canManageUsers: parsed.data.canManageUsers } : {}),
 		...(parsed.data.calendarEnabled !== undefined ? { calendarEnabled: parsed.data.calendarEnabled } : {}),
 		...(parsed.data.driveEnabled !== undefined ? { driveEnabled: parsed.data.driveEnabled } : {}),
+		...(parsed.data.aiEnabled !== undefined ? { aiEnabled: parsed.data.aiEnabled } : {}),
 		// Quotas protect storage costs, so only the primary admin may change them.
 		...(actorIsPrimary && parsed.data.driveQuotaGb !== undefined ? { driveQuotaBytes: parsed.data.driveQuotaGb === null ? null : Math.round(parsed.data.driveQuotaGb * GIB) } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),

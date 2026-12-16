@@ -62,7 +62,7 @@ export async function registerGoogleMailbox(
 		env,
 		{ id: owner.id, canManageMailboxes: owner.canManageMailboxes, createdByUserId: owner.createdByUserId },
 		{ username: local.value, domainId: domain.id, password: "", role: "user", useAllDomains: false, aliases: [] },
-		{ resetEmail: identity.email, googleSub: identity.googleSub, googleEmail: identity.email, name: identity.name ?? undefined, passwordHash: GOOGLE_ONLY_PASSWORD_HASH },
+		{ resetEmail: identity.email, googleSub: identity.googleSub, googleEmail: identity.email, name: identity.name ?? undefined, passwordHash: GOOGLE_ONLY_PASSWORD_HASH, aiEnabled: host.aiEnabled },
 	);
 	const body = (await response.json().catch(() => null)) as { account?: { id?: string }; error?: unknown } | null;
 	if (response.status === 201 && body?.account?.id) {

@@ -206,6 +206,20 @@ export default function AccountPermissionsPage() {
 								/>
 							</td>
 						</tr>
+						<tr>
+							<td className="px-5 py-4">
+								<p className="text-sm font-semibold text-neutral-900">{t("account.permissions.ai")}</p>
+								<p className="mt-1 text-xs text-neutral-500">{t("account.permissions.aiHint")}</p>
+							</td>
+							<td className="w-28 px-5 py-4 text-center">
+								<Checkbox
+									aria-label={t("account.permissions.allowAi")}
+									checked={account?.aiEnabled ?? true}
+									disabled={!account || !editable}
+									onChange={(event) => account && setAccount({ ...account, aiEnabled: event.target.checked })}
+								/>
+							</td>
+						</tr>
 					</tbody>
 				</table>
 				<div className="space-y-2 border-t border-neutral-100 px-5 py-4">

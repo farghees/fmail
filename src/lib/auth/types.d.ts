@@ -16,6 +16,7 @@ export type SessionUser = {
 	canManageUsers: boolean;
 	calendarEnabled: boolean;
 	driveEnabled: boolean;
+	aiEnabled: boolean;
 	keyboardShortcutsEnabled: boolean;
 	spamProtectionEnabled: boolean;
 	trashRetentionDays: number | null;

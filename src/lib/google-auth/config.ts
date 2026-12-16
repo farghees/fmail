@@ -6,6 +6,8 @@ export type GoogleAuthHost = GoogleConfig & {
 	host: string;
 	/** Mail domain new mailboxes are created on. */
 	domain: string;
+	/** False when new sign-ups on this host start without the AI assistant. */
+	aiEnabled: boolean;
 };
 
 type GoogleEnv = HostBrandingEnv & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
@@ -23,6 +25,7 @@ export function resolveGoogleAuth(env: GoogleEnv, host: string | null | undefine
 	return {
 		host: normalized,
 		domain: googleAuth.domain.toLowerCase(),
+		aiEnabled: !googleAuth.aiDisabled,
 		clientId,
 		clientSecret,
 		redirectUri: `https://${normalized}${GOOGLE_CALLBACK_PATH}`,

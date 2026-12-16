@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getEnv } from "@/lib/cloudflare";
 import { getCurrentUser } from "@/lib/auth/cookies";
+import { aiAccessError } from "@/lib/agent/access";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { confirmAgentAction } from "@/lib/agent/actions";
 
@@ -10,6 +11,8 @@ export async function POST(request: Request) {
 	const env = getEnv();
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+	const aiDenied = aiAccessError(user);
+	if (aiDenied) return aiDenied;
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
 	const parsed = schema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: "Invalid request" }, { status: 400 });

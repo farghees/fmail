@@ -37,7 +37,7 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 	const db = getDb(context.env);
 	const access = await getMailboxAccessLevel(db, context.user, context.mailboxId);
 	if (!access?.canRead) throw new Error("Mailbox not found");
-	if (!await getAgentEnabled(context.env)) throw new Error("Assistant is disabled");
+	if (!context.user.aiEnabled || !await getAgentEnabled(context.env)) throw new Error("Assistant is disabled");
 	const [settings] = await db.select().from(mailboxAgentSettings).where(eq(mailboxAgentSettings.mailboxId, context.mailboxId)).limit(1);
 	const selection = await getAgentModel(context.env, settings?.modelId);
 	if (!selection) throw new Error("AI provider is not configured");

@@ -10,6 +10,7 @@ export type ManagedAccount = {
 	canManageUsers: boolean;
 	calendarEnabled: boolean;
 	driveEnabled: boolean;
+	aiEnabled: boolean;
 	/** Drive quota override in GB; null uses the default, 0 is unlimited. */
 	driveQuotaGb: number | null;
 	driveDefaultQuotaGb: number;

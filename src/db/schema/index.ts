@@ -41,6 +41,8 @@ export const users = sqliteTable("users", {
 	// Apps an admin can hide per account. Off removes the nav entry and blocks the app's API.
 	calendarEnabled: bool("calendar_enabled").notNull().default(true),
 	driveEnabled: bool("drive_enabled").notNull().default(true),
+	/** AI assistant (agent chat, auto-drafts). Off for Groupware Free-plan sign-ups until a paid order activates; gated in src/lib/agent/access.ts. */
+	aiEnabled: bool("ai_enabled").notNull().default(true),
 	/** Drive storage cap in bytes for this user; null uses the app default, 0 is unlimited (see src/lib/drive/quota.ts). */
 	driveQuotaBytes: integer("drive_quota_bytes"),
 	keyboardShortcutsEnabled: bool("keyboard_shortcuts_enabled").notNull().default(true),

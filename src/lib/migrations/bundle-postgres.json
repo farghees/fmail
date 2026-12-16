@@ -399,6 +399,12 @@
         "ALTER TABLE \"users\" ADD COLUMN \"google_email\" text;",
         "ALTER TABLE \"google_auth_flows\" ADD COLUMN \"name\" text;"
       ]
+    },
+    {
+      "name": "0017_ai_access.sql",
+      "statements": [
+        "ALTER TABLE \"users\" ADD COLUMN \"ai_enabled\" boolean DEFAULT true NOT NULL;"
+      ]
     }
   ]
 }

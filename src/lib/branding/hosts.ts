@@ -9,13 +9,14 @@
  *                         Leave unset to keep Google sign-up off.
  *   HOST_BRANDING         Optional extra hosts (JSON object or JSON string) for serving several branded hosts:
  *                         {"mail.other.com":{"appName":"Other","googleSignupDomain":"other.com"}}
+ *                         Add "googleSignupAiEnabled": false to start that host's Google sign-ups with the AI assistant off.
  *
  * Any host that is not configured gets the default branding and no Google sign-up.
  */
 export const DEFAULT_APP_NAME = "fmail";
 
 /** "Continue with Google" sign-up and password reset; `domain` is the mail domain new mailboxes are created on. */
-export type HostGoogleAuth = { domain: string };
+export type HostGoogleAuth = { domain: string; /** Set when sign-ups on this host start with the AI assistant off (a free tier). */ aiDisabled?: true };
 
 export type HostBranding = { appName: string; googleAuth?: HostGoogleAuth };
 
@@ -57,7 +58,8 @@ export function getHostBranding(env: HostBrandingEnv | null | undefined): Readon
 		const host = normalizeHost(rawHost);
 		const entry = rawEntry && typeof rawEntry === "object" ? (rawEntry as Record<string, unknown>) : {};
 		const domain = text(entry.googleSignupDomain).toLowerCase();
-		if (host) map[host] = { appName: text(entry.appName) || DEFAULT_APP_NAME, ...(domain ? { googleAuth: { domain } } : {}) };
+		const aiDisabled = entry.googleSignupAiEnabled === false ? { aiDisabled: true as const } : {};
+		if (host) map[host] = { appName: text(entry.appName) || DEFAULT_APP_NAME, ...(domain ? { googleAuth: { domain, ...aiDisabled } } : {}) };
 	}
 
 	const appHost = normalizeHost(text(env.APP_HOST));

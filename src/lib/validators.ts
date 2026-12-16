@@ -238,6 +238,7 @@ export const updateManagedAccountSchema = z.object({
 	canManageUsers: z.boolean().optional(),
 	calendarEnabled: z.boolean().optional(),
 	driveEnabled: z.boolean().optional(),
+	aiEnabled: z.boolean().optional(),
 	/** Drive quota override in GB for this account: null uses the default, 0 is unlimited. */
 	driveQuotaGb: z.number().min(0).max(1_000_000).nullable().optional(),
 	forwardingEmail: z.preprocess(

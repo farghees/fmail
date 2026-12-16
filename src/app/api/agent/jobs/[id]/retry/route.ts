@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { agentJobs } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
 import { getCurrentUser } from "@/lib/auth/cookies";
+import { aiAccessError } from "@/lib/agent/access";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
@@ -12,6 +13,8 @@ export async function POST(request: Request, { params }: Params) {
 	const env = getEnv();
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+	const aiDenied = aiAccessError(user);
+	if (aiDenied) return aiDenied;
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
 	const { id } = await params;
 	const db = getDb(env);

@@ -34,7 +34,7 @@ export async function scheduleAutoDraft(env: CloudflareEnv, input: { mailboxId: 
 	if (!settings?.autoDraftEnabled || mailbox?.autoReplyEnabled) return;
 	const reviewerUserId = settings.reviewerUserId || input.ownerUserId;
 	const [reviewer] = await db.select().from(users).where(eq(users.id, reviewerUserId)).limit(1);
-	if (!reviewer || reviewer.disabled || !(await getMailboxAccessLevel(db, reviewer, input.mailboxId))?.canSendOnBehalf) return;
+	if (!reviewer || reviewer.disabled || !reviewer.aiEnabled || !(await getMailboxAccessLevel(db, reviewer, input.mailboxId))?.canSendOnBehalf) return;
 	const jobId = newId("ajob");
 	await db.insert(agentJobs).values({ id: jobId, mailboxId: input.mailboxId, sourceMessageId: input.sourceMessageId, reviewerUserId }).onConflictDoNothing();
 	const [job] = await db.select({ id: agentJobs.id, status: agentJobs.status }).from(agentJobs).where(and(eq(agentJobs.mailboxId, input.mailboxId), eq(agentJobs.sourceMessageId, input.sourceMessageId))).limit(1);
@@ -68,7 +68,7 @@ export async function processAgentDraftJob(env: CloudflareEnv, jobId: string) {
 		const [settings] = await db.select().from(mailboxAgentSettings).where(eq(mailboxAgentSettings.mailboxId, job.mailboxId)).limit(1);
 		const [source] = await db.select().from(messages).where(eq(messages.id, job.sourceMessageId)).limit(1);
 		const [reviewer] = await db.select().from(users).where(eq(users.id, job.reviewerUserId)).limit(1);
-		if (!settings?.autoDraftEnabled || !source || source.status !== "received" || !reviewer || reviewer.disabled) return void await skip("Settings, source, or reviewer changed");
+		if (!settings?.autoDraftEnabled || !source || source.status !== "received" || !reviewer || reviewer.disabled || !reviewer.aiEnabled) return void await skip("Settings, source, or reviewer changed");
 		if (!(await getMailboxAccessLevel(db, reviewer, job.mailboxId))?.canSendOnBehalf) return void await skip("Reviewer lost send permission");
 		const [mailbox] = await db.select({ autoReplyEnabled: mailboxes.autoReplyEnabled }).from(mailboxes).where(eq(mailboxes.id, job.mailboxId)).limit(1);
 		if (mailbox?.autoReplyEnabled) return void await skip("Out-of-office reply is enabled");

@@ -29,7 +29,7 @@ export async function createAccountResponse(
 	 * Set for Google self-service sign-ups: the recovery address, the Google account the mailbox belongs to, and a
 	 * ready-made password hash (the sentinel for Google-only accounts, so `input.password` is not hashed or used).
 	 */
-	extras: { resetEmail?: string; googleSub?: string; googleEmail?: string; name?: string; passwordHash?: string } = {},
+	extras: { resetEmail?: string; googleSub?: string; googleEmail?: string; name?: string; passwordHash?: string; aiEnabled?: boolean } = {},
 ) {
 	const seatError = await getAccountSeatError(env);
 	if (seatError) return NextResponse.json({ error: seatError }, { status: 403 });
@@ -78,7 +78,7 @@ export async function createAccountResponse(
 		const accountInsert = db.insert(users).values({
 			id: userId, email, passwordHash: extras.passwordHash ?? hashPassword(input.password), name: extras.name ?? username,
 			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
-			resetEmail: extras.resetEmail, googleSub: extras.googleSub, googleEmail: extras.googleEmail,
+			resetEmail: extras.resetEmail, googleSub: extras.googleSub, googleEmail: extras.googleEmail, aiEnabled: extras.aiEnabled,
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);
 		// Five bound columns per alias: 20 rows fit D1's 100-parameter limit.
