@@ -393,6 +393,12 @@
         "CREATE INDEX `migration_jobs_phase_idx` ON `migration_jobs` (`phase`);",
         "CREATE INDEX `migration_rows_job_idx` ON `migration_rows` (`job_id`);"
       ]
+    },
+    {
+      "name": "0019_domain_relays.sql",
+      "statements": [
+        "CREATE TABLE `domain_relays` (\n\t`domain_id` varchar(191) NOT NULL,\n\t`secret_enc` longtext NOT NULL,\n\t`created_at` bigint NOT NULL,\n\tCONSTRAINT `domain_relays_domain_id` PRIMARY KEY(`domain_id`),\n\tCONSTRAINT `domain_relays_domain_id_domains_id_fk` FOREIGN KEY (`domain_id`) REFERENCES `domains`(`id`) ON DELETE cascade\n);"
+      ]
     }
   ]
 }

@@ -43,6 +43,15 @@ A narrower admin scope, `domain-sending`, exists for provisioning systems that o
 | --- | --- |
 | `POST /api/v1/domains/[id]/resend` | Scope `domain-sending`. `{ action: "setup" \| "verify" }` on any domain whose `sendingProvider` is `resend`: registers it with Resend, writes the DKIM, SPF and return-path records to its Cloudflare zone (skipping records already there) and asks Resend to verify. Returns `{ resend }` with the domain's `status` (`verified` when done). Idempotent |
 
+### Domains on the customer's own Cloudflare account (relay)
+
+Cloudflare Email Routing can only hand mail to a Worker in the same account as the zone. For a domain that stays in the customer's account, the customer runs a small relay Worker (`email(message, env)`) that POSTs each message here. The provisioning system registers the domain first.
+
+| Mailflare route | Purpose |
+| --- | --- |
+| `POST /api/v1/domains/relay` | Scope `domain-relay`. `{ hostname, userId, secret }` (`secret` = 64 hex characters). Creates the domain for that user with `zone_id = "manual"` (nothing is expected in our Cloudflare account) and stores the secret sealed with `MIGRATION_KEY` in `domain_relays`. Idempotent: a retry for the same user replaces the secret; an existing native domain or another owner answers 409. Returns `{ id, created }`. `POST /api/v1/domains/[id]/resend` then returns the sending DNS records (a relay domain is a manual zone, so we do not write them) |
+| `POST /api/inbound/relay` | The relay Worker. Body: raw MIME (max 25 MiB, else 413). Headers: `X-Relay-Domain`, `X-Mailflare-From`, `X-Mailflare-To`, `X-Mailflare-Headers`, `X-Mailflare-Timestamp` (Unix seconds, accepted within 5 minutes), `X-Mailflare-Signature` = HMAC-SHA256 hex with the domain secret over `v2\n<timestamp>\n<from>\n<to>\n<headers>\n` + body (`signInboundV2`). 401 bad or unknown signature or domain (retry), 403 recipient not on that domain, 409 replay, 422 unknown mailbox (permanent), `{ action: "reject", reason }` for routing rules and attachment policy; otherwise the same intake as the native `email()` handler (routing rules, R2, queue, spam filter, quotas) and `{ action: "store" }`. Mailbox forward rules cannot reach addresses verified in our account, so the message is stored instead |
+
 `GET /api/v1/domains` returns `{ domains, dns }`, where `dns[id].auth` reports `ok` / `missing` / `unknown` for MX, SPF, DKIM and DMARC. `GET /api/v1/domains/[id]/dns` returns the full audit, including the names queried and the values found. The `setup` route provisions MX/SPF through Email Routing, DKIM through the sending subdomain, and a `v=DMARC1; p=none` TXT for DMARC; on a self-hosted install where DNS is managed manually it returns an error, since Mailflare cannot write the zone.
 
 ### Inbound provider endpoints

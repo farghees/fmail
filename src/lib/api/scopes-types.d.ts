@@ -1,1 +1,1 @@
-export type AdminApiKeyScope = "domains" | "accounts" | "mailboxes" | "storage" | "domain-sending";
+export type AdminApiKeyScope = "domains" | "accounts" | "mailboxes" | "storage" | "domain-sending" | "domain-relay";

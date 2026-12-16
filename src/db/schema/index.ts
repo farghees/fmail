@@ -118,6 +118,19 @@ export const domains = sqliteTable(
 	],
 );
 
+/**
+ * A domain whose Cloudflare zone lives in the customer's own account. Mail reaches us through a relay Worker
+ * they run (Email Routing can only hand mail to a Worker in the zone's own account), signed with this per-domain
+ * secret. A row here marks the domain as external/relay; its zone_id is "manual" so nothing expects the zone in
+ * our account. Kept out of `domains` so the encrypted secret is never part of a domain row sent to a client.
+ */
+export const domainRelays = sqliteTable("domain_relays", {
+	domainId: text("domain_id").primaryKey().references(() => domains.id, { onDelete: "cascade" }),
+	/** AES-GCM sealed relay secret (MIGRATION_KEY, domain id as AAD). */
+	secretEnc: text("secret_enc").notNull(),
+	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+});
+
 export const mailboxes = sqliteTable(
 	"mailboxes",
 	{

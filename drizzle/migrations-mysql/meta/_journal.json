@@ -134,6 +134,13 @@
       "when": 1797424140504,
       "tag": "0018_pindah",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1797424141504,
+      "tag": "0019_domain_relays",
+      "breakpoints": true
     }
   ]
 }
