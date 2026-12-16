@@ -48,6 +48,9 @@ export const INTERNAL_TABLES = [
 	"push_subscriptions",
 	// Import jobs are transient progress records tied to staged objects that a backup does not carry.
 	"import_jobs",
+	// Pindah jobs hold short-lived encrypted IMAP credentials; the key is a Worker secret a backup does not carry.
+	"migration_jobs",
+	"migration_rows",
 	// WebAuthn ceremonies, step-up grants and enrolment links are short-lived,
 	// single-use bearer secrets. Restoring a stale one would be useless at best
 	// and dangerous at worst, so backups deliberately omit them.

@@ -405,6 +405,21 @@
       "statements": [
         "ALTER TABLE \"users\" ADD COLUMN \"ai_enabled\" boolean DEFAULT true NOT NULL;"
       ]
+    },
+    {
+      "name": "0018_pindah.sql",
+      "statements": [
+        "CREATE TABLE \"migration_jobs\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"name\" text NOT NULL,\n\t\"domain_id\" text,\n\t\"created_by_user_id\" text,\n\t\"phase\" text DEFAULT 'draft' NOT NULL,\n\t\"copy1_finished_at\" bigint,\n\t\"copy2_due_at\" bigint,\n\t\"copy2_started_at\" bigint,\n\t\"copy2_finished_at\" bigint,\n\t\"creds_expire_at\" bigint NOT NULL,\n\t\"creds_deleted_at\" bigint,\n\t\"report_token\" text,\n\t\"completed_at\" bigint,\n\t\"created_at\" bigint NOT NULL,\n\t\"updated_at\" bigint NOT NULL\n);",
+        "CREATE TABLE \"migration_rows\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"job_id\" text NOT NULL,\n\t\"old_address\" text NOT NULL,\n\t\"host\" text NOT NULL,\n\t\"port\" bigint DEFAULT 993 NOT NULL,\n\t\"secure\" boolean DEFAULT true NOT NULL,\n\t\"username\" text NOT NULL,\n\t\"password_enc\" text,\n\t\"target_mailbox_id\" text,\n\t\"target_address\" text NOT NULL,\n\t\"plan\" text,\n\t\"copy1_import_id\" text,\n\t\"copy2_import_id\" text,\n\t\"error\" text,\n\t\"verify_state\" text DEFAULT 'none' NOT NULL,\n\t\"verify_started_at\" bigint,\n\t\"verify_result\" text,\n\t\"verify_error\" text,\n\t\"verified_at\" bigint,\n\t\"created_at\" bigint NOT NULL\n);",
+        "ALTER TABLE \"migration_jobs\" ADD CONSTRAINT \"migration_jobs_domain_id_domains_id_fk\" FOREIGN KEY (\"domain_id\") REFERENCES \"public\".\"domains\"(\"id\") ON DELETE set null ON UPDATE no action;",
+        "ALTER TABLE \"migration_jobs\" ADD CONSTRAINT \"migration_jobs_created_by_user_id_users_id_fk\" FOREIGN KEY (\"created_by_user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE set null ON UPDATE no action;",
+        "ALTER TABLE \"migration_rows\" ADD CONSTRAINT \"migration_rows_job_id_migration_jobs_id_fk\" FOREIGN KEY (\"job_id\") REFERENCES \"public\".\"migration_jobs\"(\"id\") ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE \"migration_rows\" ADD CONSTRAINT \"migration_rows_target_mailbox_id_mailboxes_id_fk\" FOREIGN KEY (\"target_mailbox_id\") REFERENCES \"public\".\"mailboxes\"(\"id\") ON DELETE set null ON UPDATE no action;",
+        "CREATE UNIQUE INDEX \"migration_jobs_report_token_idx\" ON \"migration_jobs\" USING btree (\"report_token\");",
+        "CREATE INDEX \"migration_jobs_phase_idx\" ON \"migration_jobs\" USING btree (\"phase\");",
+        "CREATE INDEX \"migration_rows_job_idx\" ON \"migration_rows\" USING btree (\"job_id\");",
+        "CREATE UNIQUE INDEX \"migration_rows_job_old_idx\" ON \"migration_rows\" USING btree (\"job_id\",\"old_address\");"
+      ]
     }
   ]
 }

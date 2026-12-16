@@ -31,6 +31,9 @@ async function getCloudflareSocketConnect(): Promise<CloudflareSocketConnect> {
 	}
 }
 
+/** UIDs per header FETCH; replies are small, so this only bounds the command line length. */
+const IMAP_HEADER_BATCH = 200;
+
 class ImapConnection {
 	private reader: ReadableStreamDefaultReader<Uint8Array>;
 	private writer: WritableStreamDefaultWriter<Uint8Array>;
@@ -103,6 +106,37 @@ class ImapConnection {
 			fetched.push({ uid, ...(await this.readFetchReply(tags[index])) });
 		}
 		return fetched;
+	}
+
+	/**
+	 * UID, size and the Message-ID and Subject headers of each message, in one command. The header block of every
+	 * reply is a literal, so it is read as bytes; `header` is null when the server returned none.
+	 */
+	async fetchHeaders(uids: string[]): Promise<{ uid: string; size: number; header: ArrayBuffer | null }[]> {
+		const tag = this.nextTag();
+		await this.write(`${tag} UID FETCH ${uids.join(",")} (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID SUBJECT)])\r\n`);
+		const found: { uid: string; size: number; header: ArrayBuffer | null }[] = [];
+		let current: { uid?: string; size: number; header: ArrayBuffer | null } | null = null;
+		const flush = () => {
+			if (current?.uid) found.push({ uid: current.uid, size: current.size, header: current.header });
+		};
+		while (true) {
+			const line = await this.readLine();
+			if (isTaggedCompletion(line, tag)) {
+				if (!line.toUpperCase().includes(" OK")) throw new Error(`IMAP fetch failed: ${line}`);
+				flush();
+				return found;
+			}
+			if (/^\* \d+ FETCH/i.test(line)) {
+				flush();
+				current = { size: 0, header: null };
+			}
+			if (!current) continue;
+			current.uid = line.match(/\bUID (\d+)/i)?.[1] ?? current.uid;
+			current.size = Number(line.match(/\bRFC822\.SIZE (\d+)/i)?.[1] ?? current.size);
+			const literalLength = getLiteralLength(line);
+			if (literalLength !== null) current.header = await this.readBytes(literalLength);
+		}
 	}
 
 	private async readFetchReply(tag: string): Promise<{ raw: ArrayBuffer; flags: string[] }> {
@@ -193,15 +227,8 @@ function findCrlf(buffer: Uint8Array, from: number, to: number): number {
 	return -1;
 }
 
-export type ImapFetchResult = {
-	messages: ImportMessageInput[];
-	/** Messages in the folder when the batch was fetched. */
-	total: number;
-	/** Offset for the next batch, or null when no older messages remain. */
-	nextOffset: number | null;
-};
-
-export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFetchResult> {
+/** Connects and logs in. The connection is closed again when login fails. */
+async function openImap(input: Omit<ImapImportInput, "folder" | "limit" | "offset">): Promise<ImapConnection> {
 	assertSafeImapHost(input.host);
 	const connect = await getCloudflareSocketConnect();
 	const socket = connect(
@@ -212,6 +239,43 @@ export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFet
 	try {
 		await imap.readGreeting();
 		await imap.command(`LOGIN ${quoteImapString(input.username)} ${quoteImapString(input.password)}`);
+		return imap;
+	} catch (error) {
+		await imap.close();
+		throw error;
+	}
+}
+
+export type ImapFolderHeaders = { uid: string; size: number; header: ArrayBuffer | null }[];
+
+/** Every message of a folder as UID, size and header block, for comparing against what was imported. */
+export async function fetchImapFolderHeaders(input: Omit<ImapImportInput, "limit" | "offset">): Promise<ImapFolderHeaders> {
+	const imap = await openImap(input);
+	try {
+		await imap.command(`EXAMINE ${quoteImapString(input.folder)}`);
+		const uids = (await imap.command("UID SEARCH ALL")).flatMap(parseSearchUids);
+		const headers: ImapFolderHeaders = [];
+		for (let index = 0; index < uids.length; index += IMAP_HEADER_BATCH) {
+			headers.push(...(await imap.fetchHeaders(uids.slice(index, index + IMAP_HEADER_BATCH))));
+		}
+		await imap.command("LOGOUT").catch(() => undefined);
+		return headers;
+	} finally {
+		await imap.close();
+	}
+}
+
+export type ImapFetchResult = {
+	messages: ImportMessageInput[];
+	/** Messages in the folder when the batch was fetched. */
+	total: number;
+	/** Offset for the next batch, or null when no older messages remain. */
+	nextOffset: number | null;
+};
+
+export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFetchResult> {
+	const imap = await openImap(input);
+	try {
 		await imap.command(`EXAMINE ${quoteImapString(input.folder)}`);
 		const searchLines = await imap.command("UID SEARCH ALL");
 		const batch = selectImapUidBatch(searchLines.flatMap(parseSearchUids), input.limit, input.offset);
@@ -241,16 +305,8 @@ export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFet
 }
 
 export async function listImapFolders(input: Omit<ImapImportInput, "folder" | "limit" | "offset">): Promise<string[]> {
-	assertSafeImapHost(input.host);
-	const connect = await getCloudflareSocketConnect();
-	const socket = connect(
-		{ hostname: input.host, port: input.port },
-		{ secureTransport: input.secure ? "on" : "off", allowHalfOpen: false },
-	);
-	const imap = new ImapConnection(socket);
+	const imap = await openImap(input);
 	try {
-		await imap.readGreeting();
-		await imap.command(`LOGIN ${quoteImapString(input.username)} ${quoteImapString(input.password)}`);
 		const lines = await imap.command('LIST "" "*"');
 		await imap.command("LOGOUT").catch(() => undefined);
 		return Array.from(new Set(lines.map(parseListMailboxName).filter((name): name is string => !!name)));

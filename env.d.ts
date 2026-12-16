@@ -25,6 +25,7 @@ interface CloudflareEnv {
 		| import("./src/lib/email/send").OutboundQueueMessage
 		| import("./src/lib/email/webhooks").WebhookRetryMessage
 		| import("./src/lib/import/jobs-types").ImportJobMessage
+		| import("./src/lib/pindah/types").PindahVerifyMessage
 	>;
 	ASSETS: Fetcher;
 	IMAGES: ImagesBinding;
@@ -80,6 +81,8 @@ interface CloudflareEnv {
 	/** Google OAuth client for "Continue with Google" sign-up and reset; used only on APP_HOST (or HOST_BRANDING hosts) with a signup domain. */
 	GOOGLE_CLIENT_ID?: string;
 	GOOGLE_CLIENT_SECRET?: string;
+	/** Base64 AES-256 key that encrypts the IMAP app passwords of Pindah migration jobs (Worker secret). */
+	MIGRATION_KEY?: string;
 	GITHUB_UPDATE_TOKEN?: string;
 	GITHUB_UPDATE_REF?: string;
 	GITHUB_UPDATE_REPO?: string;

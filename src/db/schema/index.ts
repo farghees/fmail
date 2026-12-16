@@ -1358,6 +1358,57 @@ export const importJobs = sqliteTable("import_jobs", {
 	finishedAt: timestamp("finished_at"),
 }, (t) => [index("import_jobs_user_idx").on(t.userId, t.createdAt), index("import_jobs_status_idx").on(t.status, t.updatedAt)]);
 
+// Pindah: done-for-you migration of a customer's old mail into Fmail. Credentials in rows are AES-GCM
+// ciphertext (MIGRATION_KEY) and are deleted when the job completes or credsExpireAt passes.
+export const migrationJobs = sqliteTable("migration_jobs", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	domainId: text("domain_id").references(() => domains.id, { onDelete: "set null" }),
+	createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+	// draft -> copy1 -> waiting (24 h gap) -> copy2 -> verify -> completed
+	phase: text("phase", { enum: ["draft", "copy1", "waiting", "copy2", "verify", "completed"] }).notNull().default("draft"),
+	copy1FinishedAt: timestamp("copy1_finished_at"),
+	copy2DueAt: timestamp("copy2_due_at"),
+	copy2StartedAt: timestamp("copy2_started_at"),
+	copy2FinishedAt: timestamp("copy2_finished_at"),
+	// Credentials are wiped at this time at the latest: 30 days after creation, then 14 days after copy 2.
+	credsExpireAt: timestamp("creds_expire_at").notNull(),
+	credsDeletedAt: timestamp("creds_deleted_at"),
+	// Unguessable read-only report link; null when none or revoked.
+	reportToken: text("report_token"),
+	completedAt: timestamp("completed_at"),
+	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+	updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
+}, (t) => [uniqueIndex("migration_jobs_report_token_idx").on(t.reportToken), index("migration_jobs_phase_idx").on(t.phase)]);
+
+export const migrationRows = sqliteTable("migration_rows", {
+	id: text("id").primaryKey(),
+	jobId: text("job_id").notNull().references(() => migrationJobs.id, { onDelete: "cascade" }),
+	oldAddress: text("old_address").notNull(),
+	host: text("host").notNull(),
+	port: integer("port").notNull().default(993),
+	secure: bool("secure").notNull().default(true),
+	username: text("username").notNull(),
+	// AES-GCM ciphertext of the app password; null once wiped.
+	passwordEnc: text("password_enc"),
+	targetMailboxId: text("target_mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+	targetAddress: text("target_address").notNull(),
+	// Folder -> destination plan (JSON), fixed when copy 1 starts so copy 2 and verify use the same mapping.
+	plan: text("plan"),
+	// Import job ids (import_jobs rows are pruned after a week, so no foreign key).
+	copy1ImportId: text("copy1_import_id"),
+	copy2ImportId: text("copy2_import_id"),
+	// A failure before an import job exists, such as a wrong password at the folder-listing step.
+	error: text("error"),
+	verifyState: text("verify_state", { enum: ["none", "running", "done", "error"] }).notNull().default("none"),
+	verifyStartedAt: timestamp("verify_started_at"),
+	// Per-folder counts and missing messages (JSON), see src/lib/pindah/compare.ts.
+	verifyResult: text("verify_result"),
+	verifyError: text("verify_error"),
+	verifiedAt: timestamp("verified_at"),
+	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+}, (t) => [index("migration_rows_job_idx").on(t.jobId), uniqueIndex("migration_rows_job_old_idx").on(t.jobId, t.oldAddress)]);
+
 export const schema = {
 	users,
 	domains,
@@ -1400,4 +1451,6 @@ export const schema = {
 	agentSendApprovals,
 	mcpKeyMailboxes,
 	importJobs,
+	migrationJobs,
+	migrationRows,
 };

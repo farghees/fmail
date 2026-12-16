@@ -3,6 +3,7 @@ import { withD1Session } from "./src/lib/d1-session-context";
 import type { InboundQueueMessage } from "./src/lib/email/inbound";
 import type { WebhookRetryMessage } from "./src/lib/email/webhooks";
 import type { ImportJobMessage } from "./src/lib/import/jobs-types";
+import type { PindahVerifyMessage } from "./src/lib/pindah/types";
 
 export function isInboundQueueMessage(payload: unknown): payload is InboundQueueMessage {
 	return (
@@ -29,6 +30,16 @@ export function isImportJobMessage(payload: unknown): payload is ImportJobMessag
 		payload !== null &&
 		(payload as { kind?: unknown }).kind === "import.run" &&
 		typeof (payload as { jobId?: unknown }).jobId === "string"
+	);
+}
+
+export function isPindahVerifyMessage(payload: unknown): payload is PindahVerifyMessage {
+	return (
+		typeof payload === "object" &&
+		payload !== null &&
+		(payload as { kind?: unknown }).kind === "pindah.verify" &&
+		typeof (payload as { rowId?: unknown }).rowId === "string" &&
+		Number.isInteger((payload as { step?: unknown }).step)
 	);
 }
 

@@ -380,6 +380,19 @@
       "statements": [
         "ALTER TABLE `users` ADD `ai_enabled` boolean NOT NULL DEFAULT true;"
       ]
+    },
+    {
+      "name": "0018_pindah.sql",
+      "statements": [
+        "CREATE TABLE `migration_jobs` (\n\t`id` varchar(191) NOT NULL,\n\t`name` longtext NOT NULL,\n\t`domain_id` varchar(191),\n\t`created_by_user_id` varchar(191),\n\t`phase` varchar(64) NOT NULL DEFAULT 'draft',\n\t`copy1_finished_at` bigint,\n\t`copy2_due_at` bigint,\n\t`copy2_started_at` bigint,\n\t`copy2_finished_at` bigint,\n\t`creds_expire_at` bigint NOT NULL,\n\t`creds_deleted_at` bigint,\n\t`report_token` varchar(191),\n\t`completed_at` bigint,\n\t`created_at` bigint NOT NULL,\n\t`updated_at` bigint NOT NULL,\n\tCONSTRAINT `migration_jobs_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `migration_jobs_report_token_idx` UNIQUE(`report_token`)\n);",
+        "CREATE TABLE `migration_rows` (\n\t`id` varchar(191) NOT NULL,\n\t`job_id` varchar(191) NOT NULL,\n\t`old_address` varchar(191) NOT NULL,\n\t`host` longtext NOT NULL,\n\t`port` bigint NOT NULL DEFAULT 993,\n\t`secure` boolean NOT NULL DEFAULT true,\n\t`username` longtext NOT NULL,\n\t`password_enc` longtext,\n\t`target_mailbox_id` varchar(191),\n\t`target_address` longtext NOT NULL,\n\t`plan` longtext,\n\t`copy1_import_id` longtext,\n\t`copy2_import_id` longtext,\n\t`error` longtext,\n\t`verify_state` varchar(64) NOT NULL DEFAULT 'none',\n\t`verify_started_at` bigint,\n\t`verify_result` longtext,\n\t`verify_error` longtext,\n\t`verified_at` bigint,\n\t`created_at` bigint NOT NULL,\n\tCONSTRAINT `migration_rows_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `migration_rows_job_old_idx` UNIQUE(`job_id`,`old_address`)\n);",
+        "ALTER TABLE `migration_jobs` ADD CONSTRAINT `migration_jobs_domain_id_domains_id_fk` FOREIGN KEY (`domain_id`) REFERENCES `domains`(`id`) ON DELETE set null ON UPDATE no action;",
+        "ALTER TABLE `migration_jobs` ADD CONSTRAINT `migration_jobs_created_by_user_id_users_id_fk` FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`id`) ON DELETE set null ON UPDATE no action;",
+        "ALTER TABLE `migration_rows` ADD CONSTRAINT `migration_rows_job_id_migration_jobs_id_fk` FOREIGN KEY (`job_id`) REFERENCES `migration_jobs`(`id`) ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE `migration_rows` ADD CONSTRAINT `migration_rows_target_mailbox_id_mailboxes_id_fk` FOREIGN KEY (`target_mailbox_id`) REFERENCES `mailboxes`(`id`) ON DELETE set null ON UPDATE no action;",
+        "CREATE INDEX `migration_jobs_phase_idx` ON `migration_jobs` (`phase`);",
+        "CREATE INDEX `migration_rows_job_idx` ON `migration_rows` (`job_id`);"
+      ]
     }
   ]
 }
