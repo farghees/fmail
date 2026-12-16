@@ -37,6 +37,12 @@ The same operations are available to scripts through admin API keys with the `do
 | `GET /api/v1/domains/[id]/dns` | View its routing, sending and authentication DNS status |
 | `POST /api/v1/domains/[id]/dns/setup` | Create a missing record (`{ record: "mx" \| "spf" \| "dkim" \| "dmarc" }`) |
 
+A narrower admin scope, `domain-sending`, exists for provisioning systems that only need to switch on Resend sending for domains other users own. It grants no other `/api/v1` route (not even the ones above). Create it by inserting an `api_keys` row; it is not offered in the Admin > API keys form.
+
+| Mailflare route | Purpose |
+| --- | --- |
+| `POST /api/v1/domains/[id]/resend` | Scope `domain-sending`. `{ action: "setup" \| "verify" }` on any domain whose `sendingProvider` is `resend`: registers it with Resend, writes the DKIM, SPF and return-path records to its Cloudflare zone (skipping records already there) and asks Resend to verify. Returns `{ resend }` with the domain's `status` (`verified` when done). Idempotent |
+
 `GET /api/v1/domains` returns `{ domains, dns }`, where `dns[id].auth` reports `ok` / `missing` / `unknown` for MX, SPF, DKIM and DMARC. `GET /api/v1/domains/[id]/dns` returns the full audit, including the names queried and the values found. The `setup` route provisions MX/SPF through Email Routing, DKIM through the sending subdomain, and a `v=DMARC1; p=none` TXT for DMARC; on a self-hosted install where DNS is managed manually it returns an error, since Mailflare cannot write the zone.
 
 ### Inbound provider endpoints
