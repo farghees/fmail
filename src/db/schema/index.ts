@@ -131,6 +131,16 @@ export const domainRelays = sqliteTable("domain_relays", {
 	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 });
 
+/**
+ * Replay guard for the customer relay endpoint: one row per accepted request signature, inserted atomically
+ * (primary key) so two copies of a captured request can never both pass. Rows older than the 5 minute signature
+ * window are deleted on the next accepted request.
+ */
+export const relaySeen = sqliteTable("relay_seen", {
+	signature: text("signature").primaryKey(),
+	seenAt: timestamp("seen_at").notNull().$defaultFn(() => new Date()),
+}, (t) => [index("relay_seen_seen_at_idx").on(t.seenAt)]);
+
 export const mailboxes = sqliteTable(
 	"mailboxes",
 	{

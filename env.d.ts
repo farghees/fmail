@@ -34,6 +34,9 @@ interface CloudflareEnv {
 		import("./src/lib/realtime/hub").RealtimeHub
 	>;
 	LOGIN_RATE_LIMIT?: RateLimit;
+	/** Customer relay endpoint: per client IP before the signature is checked, per domain after it. */
+	RELAY_IP_RATE_LIMIT?: RateLimit;
+	RELAY_DOMAIN_RATE_LIMIT?: RateLimit;
 	/** Mobile device sign-in (`/api/auth/device`), stricter than the web login. */
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */

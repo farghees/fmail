@@ -86,6 +86,16 @@
 			"namespace_id": "1002",
 			"simple": { "limit": 120, "period": 60 },
 		},
+		{
+			"name": "RELAY_IP_RATE_LIMIT",
+			"namespace_id": "1004",
+			"simple": { "limit": 300, "period": 60 },
+		},
+		{
+			"name": "RELAY_DOMAIN_RATE_LIMIT",
+			"namespace_id": "1005",
+			"simple": { "limit": 600, "period": 60 },
+		},
 	],
 	"observability": {
 		"enabled": true,

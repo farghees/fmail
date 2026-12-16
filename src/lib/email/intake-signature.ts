@@ -61,3 +61,40 @@ export async function verifyInboundSignatureV2(
 	for (let index = 0; index < expected.length; index += 1) diff |= expected.charCodeAt(index) ^ signature.charCodeAt(index);
 	return diff === 0;
 }
+
+const timingEqual = (a: string, b: string) => {
+	if (a.length !== b.length) return false;
+	let diff = 0;
+	for (let index = 0; index < a.length; index += 1) diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
+	return diff === 0;
+};
+
+async function hmacRelay(secret: string, raw: ArrayBuffer, domain: string, from: string, to: string, headers: string, timestamp: string): Promise<string> {
+	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+	const prefix = new TextEncoder().encode(`relay1\n${timestamp}\n${domain}\n${from}\n${to}\n${headers}\n`);
+	const data = new Uint8Array(prefix.byteLength + raw.byteLength);
+	data.set(prefix, 0);
+	data.set(new Uint8Array(raw), prefix.byteLength);
+	return hex(await crypto.subtle.sign("HMAC", key, data));
+}
+
+/** Customer relay Worker signature: like v2 but the domain is part of the signed prefix, so a signature is only ever valid for its own domain. */
+export async function signInboundRelay(secret: string, raw: ArrayBuffer, domain: string, from: string, to: string, headers: string, timestamp: string): Promise<string> {
+	return hmacRelay(secret, raw, domain, from, to, headers, timestamp);
+}
+
+export async function verifyInboundRelay(
+	secret: string,
+	signature: string,
+	raw: ArrayBuffer,
+	domain: string,
+	from: string,
+	to: string,
+	headers: string,
+	timestamp: string,
+	nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+	const sentAt = Number(timestamp);
+	if (!Number.isFinite(sentAt) || Math.abs(nowSeconds - sentAt) > INBOUND_SIGNATURE_MAX_AGE_SECONDS) return false;
+	return timingEqual(await hmacRelay(secret, raw, domain, from, to, headers, timestamp), signature);
+}

@@ -51,6 +51,8 @@ export const INTERNAL_TABLES = [
 	// Pindah jobs hold short-lived encrypted IMAP credentials; the key is a Worker secret a backup does not carry.
 	"migration_jobs",
 	"migration_rows",
+	// Replay guard rows for the customer relay endpoint live for a few minutes.
+	"relay_seen",
 	// WebAuthn ceremonies, step-up grants and enrolment links are short-lived,
 	// single-use bearer secrets. Restoring a stale one would be useless at best
 	// and dangerous at worst, so backups deliberately omit them.

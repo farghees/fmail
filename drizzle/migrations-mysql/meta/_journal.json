@@ -141,6 +141,13 @@
       "when": 1797424141504,
       "tag": "0019_domain_relays",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1797424142504,
+      "tag": "0020_relay_seen",
+      "breakpoints": true
     }
   ]
 }
