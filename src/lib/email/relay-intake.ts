@@ -1,4 +1,4 @@
-import { lt } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import { getDb } from "@/db";
 import { relaySeen } from "@/db/schema";
 import { getClientIp } from "@/lib/auth/client-ip";
@@ -95,12 +95,21 @@ export async function handleRelayInbound(env: CloudflareEnv, request: Request): 
 	if (inserted.length === 0) return json({ error: "Replayed request" }, 409);
 	await db.delete(relaySeen).where(lt(relaySeen.seenAt, new Date(Date.now() - 2 * INBOUND_SIGNATURE_MAX_AGE_SECONDS * 1000))).catch((error) => console.warn("Relay replay sweep failed", error));
 
-	const attachmentLimitReason = await inboundAttachmentLimitReasonFromRaw(raw);
-	if (attachmentLimitReason) return json({ action: "reject", reason: attachmentLimitReason });
-	// Unlike Email Routing's own catch-all, say no at the door instead of accepting mail nobody will ever read.
-	if (!(await resolveInboundAddress(db, to, from))) return json({ action: "reject", reason: "Mailbox does not exist" }, 422);
+	// Past the replay guard, a throw is a transient fault (parser memory, D1, R2, queue). Answer 503 so the relay
+	// retries, and release the guard row: a retry of the same signed request must not meet a 409, which the relay
+	// treats as permanent and bounces. Nothing was queued, so freeing the signature cannot cause a duplicate.
+	try {
+		const attachmentLimitReason = await inboundAttachmentLimitReasonFromRaw(raw);
+		if (attachmentLimitReason) return json({ action: "reject", reason: attachmentLimitReason });
+		// Unlike Email Routing's own catch-all, say no at the door instead of accepting mail nobody will ever read.
+		if (!(await resolveInboundAddress(db, to, from))) return json({ action: "reject", reason: "Mailbox does not exist" }, 422);
 
-	// The relay cannot forward to addresses verified in OUR account, so a forward is reported as not done: the message is stored.
-	const result = await intakeIncomingMail(env, { from, to, raw, headers: decodeHeaderMap(headerMap) }, { forward: async () => false });
-	return json(result);
+		// The relay cannot forward to addresses verified in OUR account, so a forward is reported as not done: the message is stored.
+		const result = await intakeIncomingMail(env, { from, to, raw, headers: decodeHeaderMap(headerMap) }, { forward: async () => false });
+		return json(result);
+	} catch (error) {
+		console.error("Relay inbound failed, asking the relay to retry", domain, error);
+		await db.delete(relaySeen).where(eq(relaySeen.signature, signature)).catch((cleanupError) => console.warn("Relay replay guard release failed", cleanupError));
+		return json({ error: "Temporary failure, retry" }, 503);
+	}
 }
