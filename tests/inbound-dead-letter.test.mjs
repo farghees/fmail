@@ -57,16 +57,27 @@ function bucket(initial) {
 const obj = (text = "raw") => ({ body: new TextEncoder().encode(text).buffer });
 const payload = { from: "a@example.com", to: "me@example.org", rawR2Key: "inbound/abc.eml" };
 
-test("raw mail moves out of inbound/ with its envelope and error in metadata", async () => {
+test("raw mail is copied to dead/ with its envelope and error in metadata; the inbound/ original stays", async () => {
 	const BUCKET = bucket({ "inbound/abc.eml": obj() });
 	const key = await deadLetterInboundMail({ BUCKET }, payload, new Error("D1 down"));
 	assert.equal(key, `${DEAD_INBOUND_PREFIX}abc.eml`);
-	assert.ok(!BUCKET.objects.has("inbound/abc.eml"));
+	assert.ok(BUCKET.objects.has("inbound/abc.eml"), "a stored message may reference the original");
 	const moved = BUCKET.objects.get(key);
 	assert.equal(new TextDecoder().decode(moved.body), "raw");
 	assert.equal(moved.options.customMetadata.to, "me@example.org");
 	assert.equal(moved.options.customMetadata.from, "a@example.com");
 	assert.equal(moved.options.customMetadata.error, "D1 down");
+});
+
+test("metadata is printable ASCII on one line and far below R2's 2 KB limit", async () => {
+	const BUCKET = bucket({ "inbound/abc.eml": obj() });
+	const hostile = { from: `"Zo\u00eb"\r\n <a@b.test>${"x".repeat(900)}`, to: "me@example.org\nBcc: x", rawR2Key: "inbound/abc.eml" };
+	await deadLetterInboundMail({ BUCKET }, hostile, new Error(`boom\r\n\u0000${"e".repeat(2000)}`));
+	const meta = BUCKET.objects.get("dead/abc.eml").options.customMetadata;
+	for (const [name, value] of Object.entries(meta)) assert.match(value, /^[\x20-\x7e]*$/, name);
+	assert.ok(meta.from.length <= 254 && meta.to.length <= 254 && meta.error.length <= 300);
+	const size = Object.entries(meta).reduce((total, [name, value]) => total + name.length + value.length, 0);
+	assert.ok(size < 1200, `metadata is ${size} bytes`);
 });
 
 test("a raw object that is already gone is not an error", async () => {
@@ -113,17 +124,17 @@ test("INBOUND_MAX_RETRIES matches max_retries of the inbound consumer in the shi
 	assert.equal(Number(/"max_retries":\s*(\d+)/.exec(inbound)[1]), INBOUND_MAX_RETRIES);
 });
 
-test("final attempt moves the raw mail to dead/ then acks", async (t) => {
+test("final attempt copies the raw mail to dead/ then acks", async (t) => {
 	t.mock.method(console, "error", () => {});
 	const BUCKET = bucket({ "inbound/abc.eml": obj() });
 	const msg = fakeMessage(INBOUND_MAX_RETRIES + 1);
 	await settleInboundFailure(msg, { BUCKET }, new Error("D1 down"));
 	assert.deepEqual(msg.calls, [["ack"]]);
 	assert.ok(BUCKET.objects.has("dead/abc.eml"));
-	assert.ok(!BUCKET.objects.has("inbound/abc.eml"));
+	assert.ok(BUCKET.objects.has("inbound/abc.eml"));
 });
 
-test("final attempt whose move fails falls back to a retry and never acks", async (t) => {
+test("final attempt whose copy fails falls back to a retry and never acks", async (t) => {
 	t.mock.method(console, "error", () => {});
 	const BUCKET = bucket({ "inbound/abc.eml": obj() });
 	BUCKET.put = async () => { throw new Error("R2 down"); };

@@ -12,7 +12,7 @@ const LOOKUP_BATCH = 50;
 /**
  * Deletes raw MIME under `inbound/` that no stored message refers to and that is old enough
  * that its queue message is long finished. This catches what the early-return cleanup in
- * `processInboundMessage` cannot: messages whose queue job was lost (final failures are moved to `dead/` first,
+ * `processInboundMessage` cannot: messages whose queue job was lost (final failures are copied to `dead/` first,
  * which this sweep never touches) and
  * mail accepted for addresses that never resolved to a mailbox.
  */

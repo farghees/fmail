@@ -153,7 +153,7 @@ export function isFinalInboundAttempt(attempts: number): boolean {
 /**
  * Queue handler step for a failed inbound message. The queue drops the message after its last retry and the daily sweep
  * deletes raw mail nothing references, although the sender was already given a 250. So on the final attempt the raw
- * object is moved to `dead/` (see docs/deployment.md for the replay) and the message acked. If that move fails, retry
+ * object is copied to `dead/` (see docs/deployment.md for the replay) and the message acked. If that move fails, retry
  * as usual; the queue then drops the message and the mail is lost, which is logged.
  */
 export async function settleInboundFailure(
