@@ -6,7 +6,7 @@ import type { DomainRow } from "@/lib/domains/types";
 
 export type DomainDnsViewWithAudit = DomainDnsView & { audit: DomainDnsAudit };
 
-/** `saved` answers from the last check, when there is one, instead of looking DNS up again. */
+/** `saved` answers from the last check, when there is one, instead of looking DNS up again (readiness: only a "yes"). */
 type DnsCheckOptions = { saved?: boolean };
 
 /** A saved check stops counting once the zone or a provider changes. */
@@ -57,8 +57,9 @@ export async function isDomainDnsReady(
 	options?: DnsCheckOptions,
 ): Promise<boolean | null> {
 	if (options?.saved) {
-		const saved = await readSaved<boolean>(env, domain, "ready");
-		if (saved !== null) return saved;
+		// Only a saved "yes" is final. A saved "no" is looked up again, or a domain first seen before its MX spread would
+		// warn its owner forever (upstream keeps it until someone with domain rights presses Recheck).
+		if (await readSaved<boolean>(env, domain, "ready")) return true;
 	}
 	const ready = await isInboundMxPublished(domain);
 	if (ready !== null) await save(env, domain, "ready", ready);

@@ -36,5 +36,7 @@ Then update the table above and put the tag and commit in the commit message.
 - Reset links may point at any configured host (`APP_HOST`, `HOST_BRANDING`), not only `APP_URL`.
 - Inbound queue: exponential backoff, and the last failed attempt copies the raw mail to `dead/`. `max_retries` stays 3 (upstream 12) and must match `INBOUND_MAX_RETRIES`.
 - `DAV_RATE_LIMIT` uses namespace `1006`; upstream's `1004` is our `RELAY_IP_RATE_LIMIT`.
+- A saved "DNS not ready" answer is looked up again (`src/lib/domains/dns-view.ts`), so the "Mail won't arrive" banner clears by itself for customers who may not press Recheck.
+- `Message-ID` is dropped before a Cloudflare Email Sending call, which refuses it (a retry after Resend would carry one).
 - The default Email Routing worker name is `fmail`.
 - Licence: `MAILFLARE_SELF_LICENSED=1` in `src/lib/licenses/service.ts`.
