@@ -19,6 +19,13 @@ async function loadManifest() {
 		platform: "node",
 		outfile,
 		logLevel: "silent",
+		plugins: [{
+			name: "host",
+			setup(builder) {
+				builder.onResolve({ filter: /^@\/lib\/(cloudflare|branding\/request-host)$/ }, ({ path }) => ({ path, namespace: "host" }));
+				builder.onLoad({ filter: /.*/, namespace: "host" }, () => ({ contents: `export const getEnv = () => ({ APP_HOST: "mail.two.test", APP_NAME: "Two" }); export const getRequestHost = async () => "mail.two.test";` }));
+			},
+		}],
 	});
 	return (await import(outfile)).default();
 }
@@ -32,6 +39,11 @@ test("manifest has a maskable icon entry that exists in public/", async () => {
 	const bytes = readFileSync(join(root, "public", maskable[0].src));
 	assert.equal(bytes.readUInt32BE(16), 512, "PNG width");
 	assert.equal(bytes.readUInt32BE(20), 512, "PNG height");
+});
+
+test("the installed app carries the name of the host it was opened on", async () => {
+	const manifest = await loadManifest();
+	assert.deepEqual([manifest.name, manifest.short_name], ["Two", "Two"]);
 });
 
 test("manifest keeps the existing any-purpose icons", async () => {
@@ -56,7 +68,8 @@ test("maskable icon artwork fits inside the safe-zone circle", async () => {
 	for (let y = 0; y < info.height; y++) {
 		for (let x = 0; x < info.width; x++) {
 			const i = (y * info.width + x) * 4;
-			if (data[i + 3] > 16 && !(data[i] > 250 && data[i + 1] > 250 && data[i + 2] > 250)) {
+			// Our icon is full-bleed, so the artwork is whatever differs from the corner colour.
+			if (data[i + 3] > 16 && [0, 1, 2].some((channel) => Math.abs(data[i + channel] - data[channel]) > 16)) {
 				x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
 			}
 		}

@@ -10,7 +10,7 @@ const directory = mkdtempSync(join(root, "node_modules", "second-factor-attempts
 after(() => rmSync(directory, { recursive: true, force: true }));
 // completeLogin reads the request's cookie jar, which only exists inside Next's request scope.
 const headersStub = join(directory, "next-headers-stub.mjs");
-writeFileSync(headersStub, "export async function cookies() { return { get: () => undefined }; }\n");
+writeFileSync(headersStub, "export async function cookies() { return { get: () => undefined }; }\nexport async function headers() { return new Headers(); }\n");
 await build({
 	stdin: {
 		contents: `
