@@ -6,6 +6,7 @@ import test, { after } from "node:test";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
+// A failed assert.equal on DOM nodes diffs the whole jsdom tree and never finishes; compare identity with assert.ok.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temp = mkdtempSync(join(root, "node_modules", "mailflare-message-selection-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
@@ -316,7 +317,7 @@ test("the focused-message bulk bar stays in the split view", async (t) => {
 
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "single-column reading still opens the message");
 	assert.equal(checkedBoxes(container).length, 1, "the selection survives");
-	assert.equal(container.querySelector('[role="region"]'), null, "the bulk bar is hidden without a visible split list");
+	assert.ok(container.querySelector('[role="region"]') === null, "the bulk bar is hidden without a visible split list");
 });
 
 test("the folder list stays mounted while reading and after returning to the folder", async (t) => {
@@ -325,22 +326,22 @@ test("the folder list stays mounted while reading and after returning to the fol
 
 	const list = container.querySelector('[role="list"]');
 	assert.ok(list, "the folder list is rendered by the layout");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the list is exposed while no message is open");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the list is exposed while no message is open");
 
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox/m1");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail is shown");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the split list stays interactive");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the split list stays interactive");
 
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder does not remount the list");
-	assert.equal(container.querySelector('[data-testid="message-detail"]'), null, "the message detail is closed");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder does not remount the list");
+	assert.ok(container.querySelector('[data-testid="message-detail"]') === null, "the message detail is closed");
 });
 
 test("a single-column reader keeps the list mounted but hidden", async (t) => {
@@ -354,7 +355,7 @@ test("a single-column reader keeps the list mounted but hidden", async (t) => {
 		globalThis.__setTestPathname("/inbox/m1");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(list.closest('[aria-hidden="true"]'), "the hidden list is kept out of the accessibility tree");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail covers the reader");
 
@@ -362,6 +363,6 @@ test("a single-column reader keeps the list mounted but hidden", async (t) => {
 		globalThis.__setTestPathname("/inbox");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder keeps the same list");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the list is exposed again");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder keeps the same list");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the list is exposed again");
 });

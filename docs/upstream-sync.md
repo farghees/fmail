@@ -47,3 +47,4 @@ Only results produced after the 2026-12-25 server restart are listed; earlier ru
 
 - [x] Conflicts resolved, merge committed (`7e4fe8f3`)
 - [x] Selection tests repaired: they need a page width since the split layout measures itself
+- [x] Migrations (2026-12-25): on a local D1 at our live schema (100 files, up to 0097) with rows in all 65 tables, Wrangler and the in-app runner each apply the 18 pending files and give the same 286 objects as a fresh install. Only the 3 Pindah rows (0105) and the JMAP change log changed; no duplicate columns; the applied files are untouched. PostgreSQL 14 and MySQL 8.4: upgrade (18 files) and fresh `db:smoke` 67/67
