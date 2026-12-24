@@ -1,5 +1,6 @@
 import { getDatabaseConfig } from "./src/db/with-database";
 import { withD1Session } from "./src/lib/d1-session-context";
+import { deadLetterInboundMail } from "./src/lib/email/dead-letter";
 import type { InboundQueueMessage } from "./src/lib/email/inbound";
 import type { WebhookRetryMessage } from "./src/lib/email/webhooks";
 import type { ImportJobMessage } from "./src/lib/import/jobs-types";
@@ -131,4 +132,44 @@ export function withD1BookmarkCookie(request: Request, response: Response, sessi
 	const copy = new Response(response.body, response);
 	copy.headers.append("Set-Cookie", `${D1_SESSION_COOKIE}=${encodeURIComponent(bookmark)}; HttpOnly; SameSite=Lax; Path=/`);
 	return copy;
+}
+
+/**
+ * Must match `max_retries` on the fmail-inbound consumer in wrangler.jsonc (3 today). If the config is raised, raise
+ * this too; if this were higher than the config the final attempt would never be recognised and the mail dropped.
+ */
+export const INBOUND_MAX_RETRIES = 3;
+
+/** Backoff between inbound retries: 10 s doubling to a 1 h cap (the cap only matters if max_retries is raised). */
+export function inboundRetryDelaySeconds(attempts: number): number {
+	return Math.min(10 * 2 ** Math.max(0, attempts - 1), 3600);
+}
+
+/** True when the queue drops the message if this attempt fails too (`attempts` counts from 1). */
+export function isFinalInboundAttempt(attempts: number): boolean {
+	return attempts > INBOUND_MAX_RETRIES;
+}
+
+/**
+ * Queue handler step for a failed inbound message. The queue drops the message after its last retry and the daily sweep
+ * deletes raw mail nothing references, although the sender was already given a 250. So on the final attempt the raw
+ * object is moved to `dead/` (see docs/deployment.md for the replay) and the message acked. If that move fails, retry
+ * as usual; the queue then drops the message and the mail is lost, which is logged.
+ */
+export async function settleInboundFailure(
+	msg: { attempts: number; body: InboundQueueMessage; ack(): void; retry(options: { delaySeconds: number }): void },
+	env: Pick<CloudflareEnv, "BUCKET">,
+	error: unknown,
+): Promise<void> {
+	if (isFinalInboundAttempt(msg.attempts)) {
+		try {
+			const key = await deadLetterInboundMail(env, msg.body, error);
+			console.error("Inbound mail dead-lettered", { rawR2Key: msg.body.rawR2Key, deadKey: key, recipient: msg.body.to });
+			msg.ack();
+			return;
+		} catch (deadError) {
+			console.error("Inbound dead-letter failed, mail will be lost when the queue drops this message", { rawR2Key: msg.body.rawR2Key, error: deadError });
+		}
+	}
+	msg.retry({ delaySeconds: inboundRetryDelaySeconds(msg.attempts) });
 }

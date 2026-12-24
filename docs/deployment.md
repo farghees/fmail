@@ -151,6 +151,17 @@ When all four B2 variables (or the S3 ones) are present that storage replaces R2
 - **Lifecycle.** Set the bucket's lifecycle rule to keep only the last version and to delete unfinished large files after a few days, as R2 would abort incomplete multipart uploads.
 - **Test it** with `POST /api/v1/storage` (admin key with the `storage` scope), or the `manage_storage` MCP tool with `action: "test"`; it writes, reads and deletes a small object.
 
+## Inbound mail that could not be stored (`dead/`)
+
+Inbound mail is accepted (the sender got a 250) before it is parsed and filed, so a failure after that point (database down, a bug) is retried by the `fmail-inbound` queue: 10 s, 20 s, 40 s between the 3 retries (`max_retries` on the consumer in `wrangler.jsonc`; `INBOUND_MAX_RETRIES` in `worker-utils.ts` must equal it, so raise both together). When the last retry fails, the Worker moves the raw message from `inbound/<name>` to `dead/<name>` in the bucket and acks the queue message; the sender and recipient are in the object's custom metadata (`from`, `to`, `failedAt`, `error`) and the log line `Inbound mail dead-lettered` carries the key. The daily orphan sweep only walks `inbound/`, and nothing else deletes `dead/`, so these objects stay until you remove them (add a bucket lifecycle rule on the `dead/` prefix if you want them to expire).
+
+To replay one, after the cause is fixed:
+
+1. Find it: Cloudflare dashboard, R2, the raw bucket, filter by prefix `dead/` (or take `deadKey` from the log line).
+2. Copy it back under its original key: `npx wrangler r2 object get <bucket>/dead/<name> --remote --file mail.eml`, then `npx wrangler r2 object put <bucket>/inbound/<name> --remote --file mail.eml --content-type message/rfc822`.
+3. Enqueue it: dashboard, Queues, `fmail-inbound`, Send message, JSON body `{"from": "<sender>", "to": "<recipient>", "rawR2Key": "inbound/<name>"}` (values from the object's metadata). The consumer skips a message already stored for that mailbox, so a replay never duplicates mail.
+4. Delete `dead/<name>` once the message shows up in the mailbox.
+
 ## Database backups
 
 Mailflare exports its D1 records as JSON and stores the backup files in the configured storage bucket (R2, or Backblaze B2 when configured). A cron trigger in `wrangler.jsonc` runs daily at 02:00 UTC and applies the schedule selected under **Admin → Backups**. Manual backups run the same record export directly from the admin API.

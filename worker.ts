@@ -12,6 +12,7 @@ import {
 	isPindahVerifyMessage,
 	isInboundQueueMessage,
 	isWebhookRetryMessage,
+	settleInboundFailure,
 	withD1BookmarkCookie,
 	withD1ReadSession,
 } from "./worker-utils";
@@ -152,7 +153,8 @@ export default {
 					attempts: msg.attempts,
 					error: err,
 				});
-				msg.retry({ delaySeconds: 10 });
+				if (isInboundQueueMessage(msg.body)) await settleInboundFailure({ attempts: msg.attempts, body: msg.body, ack: () => msg.ack(), retry: (o) => msg.retry(o) }, env, err);
+				else msg.retry({ delaySeconds: 10 });
 			}
 		}
 	},
