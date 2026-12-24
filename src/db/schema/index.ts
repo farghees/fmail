@@ -59,6 +59,12 @@ export const users = sqliteTable("users", {
 	totpEnabled: bool("totp_enabled").notNull().default(false),
 	totpConfirmedAt: timestamp("totp_confirmed_at"),
 	/**
+	 * Last accepted TOTP time step (unix seconds / 30). A code for this step or an earlier one is refused, so each
+	 * code works once. Deliberately not named `totp_last_step`: upstream Mailflare 0.5.6+ adds that column in its own
+	 * migration, and a second ADD COLUMN of the same name would fail when upstream's migrations are merged in.
+	 */
+	totpLastUsedStep: integer("totp_last_used_step"),
+	/**
 	 * Password sign-ins must prove a second factor (a passkey or TOTP/recovery
 	 * code). Passkey sign-ins already satisfy it, so they need no extra step.
 	 */

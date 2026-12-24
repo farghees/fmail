@@ -406,6 +406,12 @@
         "CREATE TABLE `relay_seen` (\n\t`signature` varchar(191) NOT NULL,\n\t`seen_at` bigint NOT NULL,\n\tCONSTRAINT `relay_seen_signature` PRIMARY KEY(`signature`)\n);",
         "CREATE INDEX `relay_seen_seen_at_idx` ON `relay_seen` (`seen_at`);"
       ]
+    },
+    {
+      "name": "0021_totp_used_step.sql",
+      "statements": [
+        "ALTER TABLE `users` ADD `totp_last_used_step` bigint;"
+      ]
     }
   ]
 }
