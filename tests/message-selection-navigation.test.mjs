@@ -211,16 +211,18 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
+// Like the real hook, the same page keeps the same array between renders; the list reports it upwards in an effect.
+const testPages = new Map();
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	const messages = allMessages.slice(offset, offset + 25);
-	return {
-		messages,
+	if (!testPages.has(offset)) testPages.set(offset, {
+		messages: allMessages.slice(offset, offset + 25),
 		isLoading: false,
 		total: allMessages.length,
 		limit: 25,
 		updateMessages() {},
-	};
+	});
+	return testPages.get(offset);
 };
 
 async function renderInbox({ desktop = true, twoColumnReading = true } = {}) {
@@ -275,7 +277,8 @@ test("opening a message keeps the selection made while no message was open", asy
 });
 
 test("opening a message keeps the selection on a page other than the first", async (t) => {
-	const { container, cleanup } = await renderInbox();
+	// Two columns scroll through one long list since 0.5.6; pages exist only when the list is alone.
+	const { container, cleanup } = await renderInbox({ twoColumnReading: false });
 	t.after(cleanup);
 
 	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');
