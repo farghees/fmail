@@ -50,6 +50,7 @@ test("APP_URL alone behaves as before: its origin, whatever the request says", (
 test("the self-hosted server without APP_URL trusts only configured hosts, otherwise sends nothing", () => {
 	assert.equal(trustedResetOrigin({ MAILFLARE_RUNTIME: "node", APP_HOST: "mail.one.test" }, "http://127.0.0.1:3000/x", "mail.one.test"), "https://mail.one.test");
 	assert.equal(trustedResetOrigin({ MAILFLARE_RUNTIME: "node" }, "http://evil.example/api", "evil.example"), null);
+	assert.equal(trustedResetOrigin({ MAILFLARE_RUNTIME: "vercel" }, "http://evil.example/api", "evil.example"), null);
 	assert.equal(trustedResetOrigin({ APP_URL: "  ", MAILFLARE_RUNTIME: "node" }, "http://evil.example/api", "evil.example"), null);
 });
 

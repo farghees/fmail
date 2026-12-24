@@ -72,9 +72,10 @@ export async function totp(secret: string, at: number = Date.now()): Promise<str
 }
 
 /**
- * The step a code belongs to, or null. Accepts the current step and one on either side, so a phone whose clock is a
- * few seconds off still works. Comparison is constant-time. A match alone is not a login: callers must record the
- * step (`claimTotpStep` in mfa.ts) so the same code cannot be used twice.
+ * The step a code belongs to, or null. Accepts the current step and one on
+ * either side, so a phone whose clock is a few seconds off still works.
+ * Comparison is constant-time. A match alone is not a login: callers must
+ * record the step (`claimTotpStep`) so the same code cannot be used twice.
  */
 export async function matchTotpStep(secret: string, code: string, at: number = Date.now()): Promise<number | null> {
 	const candidate = code.replace(/\s+/g, "");

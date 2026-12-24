@@ -8,6 +8,8 @@ import { intakeIncomingMail } from "@/lib/email/intake";
 import { INBOUND_SIGNATURE_MAX_AGE_SECONDS, verifyInboundRelay } from "@/lib/email/intake-signature";
 import { resolveInboundAddress } from "@/lib/email/routing";
 import { getRelaySecret } from "@/lib/domains/relay";
+import { matchReportAddress } from "@/lib/deliverability/report-address";
+import { readHeaderMap } from "@/lib/email/provider-trace";
 
 export const RELAY_MAX_BYTES = 25 * 1024 * 1024;
 const HEADER_MAP_MAX = 64 * 1024;
@@ -104,10 +106,12 @@ export async function handleRelayInbound(env: CloudflareEnv, request: Request): 
 		const attachmentLimitReason = await inboundAttachmentLimitReasonFromRaw(raw);
 		if (attachmentLimitReason) return json({ action: "reject", reason: attachmentLimitReason });
 		// Unlike Email Routing's own catch-all, say no at the door instead of accepting mail nobody will ever read.
-		if (!(await resolveInboundAddress(db, to, from))) return json({ action: "reject", reason: "Mailbox does not exist" }, 422);
+		// A DMARC report address has no mailbox on purpose; the report consumer takes it.
+		if (!(await matchReportAddress(env, to)) && !(await resolveInboundAddress(db, to, from))) return json({ action: "reject", reason: "Mailbox does not exist" }, 422);
 
 		// The relay cannot forward to addresses verified in OUR account, so a forward is reported as not done: the message is stored.
-		const result = await intakeIncomingMail(env, { from, to, raw, headers: decodeHeaderMap(headerMap) }, { forward: async () => false });
+		const headers = decodeHeaderMap(headerMap);
+		const result = await intakeIncomingMail(env, { from, to, raw, headers: Object.keys(headers).length ? headers : readHeaderMap(raw) }, { forward: async () => false });
 		return json(result);
 	} catch (error) {
 		console.error("Relay inbound failed, asking the relay to retry", domain, error);

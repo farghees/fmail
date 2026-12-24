@@ -1,0 +1,40 @@
+# Upstream sync
+
+fmail is a fork of [Mailflare](https://github.com/coworkinc/mailflare) (AGPL-3.0). The two histories are unrelated: fmail starts from one squashed commit, so git cannot find the common ancestor by itself.
+
+| | Tag | Commit |
+|---|---|---|
+| Original base | `v0.5.5` | `2fc186484253b6d19c84246b99390aebf8b8e4a4` |
+| **Merged up to** | `v0.5.7` | `b3ab4664c0f54dfc267acbca9da0532958696e01` |
+
+## Next sync
+
+Use the "merged up to" tag as the common ancestor. In a new worktree on a new branch:
+
+```bash
+git fetch --no-tags <mailflare clone> refs/tags/v0.5.7:refs/upstream/v0.5.7 refs/tags/NEW:refs/upstream/NEW
+ours=$(git rev-parse HEAD)
+git checkout --detach "$(git commit-tree 'HEAD^{tree}' -p refs/upstream/v0.5.7 -m synthetic)"
+git -c merge.renameLimit=20000 -c merge.conflictstyle=diff3 merge --no-commit --no-ff refs/upstream/NEW
+rm "$(git rev-parse --git-dir)/MERGE_HEAD" && git symbolic-ref HEAD refs/heads/<your branch>   # still at $ours
+```
+
+Then update the table above and put the tag and commit in the commit message.
+
+## Rules that keep the next sync easy
+
+- **Migrations**: never edit or rename one, theirs or ours. The runner and Wrangler both track by file name, so two files with the same number are fine and a file that sorts before an applied one still runs. Name ours so the file name differs from any upstream one, and use column names upstream does not have. In each `meta/_journal.json`, sort the new entries by tag and renumber `idx`.
+- **Translations**: merge `en.json` and `public/locales/*.json` key by key and write "Mailflare" as "fmail" (`applyBrandName` swaps "fmail" for the host's name).
+- `wrangler.jsonc` is not tracked here; only `wrangler.jsonc.example` is.
+
+## Where fmail differs on purpose
+
+- `users.totp_last_used_step` (0097) is unused since the 0.5.7 merge; the code uses upstream's `users.totp_last_step`. The column stays.
+- Spam strictness defaults to `normal` (Spam at 70, as before 0.5.6). Upstream defaults to `strict` (55). See migration `0104_spam_strictness_normal`.
+- Pindah imports set `forMailboxOwner` in the import spec: the administrator has no access to the customer's mailbox, and drafts are private to their author, so imported mail belongs to the mailbox owner (`src/lib/import/jobs.ts`, migration `0105_pindah_message_owner`).
+- An emailed password reset is refused for passkey-only accounts. Upstream allows it and then asks for the passkey.
+- Reset links may point at any configured host (`APP_HOST`, `HOST_BRANDING`), not only `APP_URL`.
+- Inbound queue: exponential backoff, and the last failed attempt copies the raw mail to `dead/`. `max_retries` stays 3 (upstream 12) and must match `INBOUND_MAX_RETRIES`.
+- `DAV_RATE_LIMIT` uses namespace `1006`; upstream's `1004` is our `RELAY_IP_RATE_LIMIT`.
+- The default Email Routing worker name is `fmail`.
+- Licence: `MAILFLARE_SELF_LICENSED=1` in `src/lib/licenses/service.ts`.

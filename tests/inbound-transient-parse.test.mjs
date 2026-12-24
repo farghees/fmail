@@ -67,6 +67,7 @@ await build({
 	target: "node22",
 	tsconfig: join(root, "tsconfig.json"),
 	packages: "external",
+	alias: { "next/headers": "next/headers.js", "next/server": "next/server.js" },
 	logLevel: "silent",
 	plugins: [{
 		name: "stubs",

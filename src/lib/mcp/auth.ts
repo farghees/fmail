@@ -15,7 +15,8 @@ export async function authenticateMcpRequest(env: CloudflareEnv, request: Reques
 	if (!authorization.startsWith("Bearer ")) return null;
 	const key = authorization.slice(7).trim();
 	if (!key.startsWith("ep_") || key.length > 256) return null;
-	const db = getDb(env);
+	// Authentication reads the primary: a lagging read replica could still honour a key that was just revoked.
+	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
 	const candidate = await findApiKeyForSecret(db, key, { kind: "mcp" });
 	if (candidate) {
 		const allScopes = parseScopes(candidate.scopes);
@@ -23,7 +24,7 @@ export async function authenticateMcpRequest(env: CloudflareEnv, request: Reques
 		const isAdminKey = allScopes.length > 0 && allScopes.every((scope) => ADMIN_SCOPES.has(scope));
 		if (!isMailKey && !isAdminKey) return null;
 		const [user] = await db.select().from(users).where(eq(users.id, candidate.userId)).limit(1);
-		if (!user || user.disabled) return null;
+		if (!user || user.disabled || user.deletedAt) return null;
 		if (isAdminKey && user.role !== "admin") return null;
 		const allowed = isMailKey ? await db.select({ mailboxId: mcpKeyMailboxes.mailboxId }).from(mcpKeyMailboxes).where(eq(mcpKeyMailboxes.keyId, candidate.id)) : [];
 		const mailboxIds: string[] = [];

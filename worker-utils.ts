@@ -1,6 +1,7 @@
 import { getDatabaseConfig } from "./src/db/with-database";
 import { withD1Session } from "./src/lib/d1-session-context";
 import { deadLetterInboundMail } from "./src/lib/email/dead-letter";
+import { isMissingColumnError, isMissingTableError } from "./src/lib/database-errors";
 import type { InboundQueueMessage } from "./src/lib/email/inbound";
 import type { WebhookRetryMessage } from "./src/lib/email/webhooks";
 import type { ImportJobMessage } from "./src/lib/import/jobs-types";
@@ -103,7 +104,7 @@ function isReadRequest(request: Request): boolean {
 }
 
 /** Paths whose reads must be current: sign-in, single-use tokens, setup and public write endpoints. */
-const PRIMARY_ONLY_PREFIXES = ["/api/auth/", "/api/setup", "/api/seed", "/api/inbound", "/api/i/"];
+const PRIMARY_ONLY_PREFIXES = ["/api/auth/", "/api/setup", "/api/seed", "/api/inbound", "/api/provider-events", "/api/i/"];
 
 /**
  * Replica reads can lag writes the client's bookmark does not cover (other devices, inbound
@@ -134,6 +135,22 @@ export function withD1BookmarkCookie(request: Request, response: Response, sessi
 	return copy;
 }
 
+/** Retries inbound mail waits this long when the schema is behind the code; see docs/deployment.md. */
+export const INBOUND_SCHEMA_RETRY_DELAY_SECONDS = 300;
+
+/**
+ * After a failed inbound delivery: a missing column or table means the new code is live but its
+ * migration is not applied yet, so retry slowly (the queue's max_retries then spans about an
+ * hour, long enough for the 5-minute auto-update cron or an admin) instead of burning quick
+ * retries and dropping the mail. Any other error retries every 10 s until the queue's
+ * max_retries gives up; that is safe because inbound processing skips an already-stored
+ * `rawR2Key`, so a retry never duplicates mail.
+ */
+export function settleFailedInboundMessage(msg: { retry(options: { delaySeconds: number }): void }, error: unknown): void {
+	if (isMissingColumnError(error) || isMissingTableError(error)) msg.retry({ delaySeconds: INBOUND_SCHEMA_RETRY_DELAY_SECONDS });
+	else msg.retry({ delaySeconds: 10 });
+}
+
 /**
  * Must match `max_retries` on the fmail-inbound consumer in wrangler.jsonc (3 today). If the config is raised, raise
  * this too; if this were higher than the config the final attempt would never be recognised and the mail dropped.
@@ -154,7 +171,8 @@ export function isFinalInboundAttempt(attempts: number): boolean {
  * Queue handler step for a failed inbound message. The queue drops the message after its last retry and the daily sweep
  * deletes raw mail nothing references, although the sender was already given a 250. So on the final attempt the raw
  * object is copied to `dead/` (see docs/deployment.md for the replay) and the message acked. If that move fails, retry
- * as usual; the queue then drops the message and the mail is lost, which is logged.
+ * as usual; the queue then drops the message and the mail is lost, which is logged. A missing column or table means the
+ * new code is live before its migration, so those retries wait 5 minutes each.
  */
 export async function settleInboundFailure(
 	msg: { attempts: number; body: InboundQueueMessage; ack(): void; retry(options: { delaySeconds: number }): void },
@@ -171,5 +189,6 @@ export async function settleInboundFailure(
 			console.error("Inbound dead-letter failed, mail will be lost when the queue drops this message", { rawR2Key: msg.body.rawR2Key, error: deadError });
 		}
 	}
-	msg.retry({ delaySeconds: inboundRetryDelaySeconds(msg.attempts) });
+	if (isMissingColumnError(error) || isMissingTableError(error)) settleFailedInboundMessage(msg, error);
+	else msg.retry({ delaySeconds: inboundRetryDelaySeconds(msg.attempts) });
 }

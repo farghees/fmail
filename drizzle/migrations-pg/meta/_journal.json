@@ -96,64 +96,190 @@
     {
       "idx": 13,
       "version": "7",
+      "when": 1794516478572,
+      "tag": "0012_message_action_undo_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794516479572,
+      "tag": "0013_auto_update",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
       "when": 1793280384890,
       "tag": "0013_default_mailbox_settings",
       "breakpoints": true
     },
     {
-      "idx": 14,
+      "idx": 16,
       "version": "7",
       "when": 1793280385890,
       "tag": "0014_drive_quotas",
       "breakpoints": true
     },
     {
-      "idx": 15,
+      "idx": 17,
+      "version": "7",
+      "when": 1794516479573,
+      "tag": "0014_security_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
       "version": "7",
       "when": 1793280386890,
       "tag": "0015_google_auth",
       "breakpoints": true
     },
     {
-      "idx": 16,
+      "idx": 19,
+      "version": "7",
+      "when": 1794516479576,
+      "tag": "0015_masked_aliases",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795027621043,
+      "tag": "0016_calendar_invite_complete",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
       "version": "7",
       "when": 1793280387890,
       "tag": "0016_google_email",
       "breakpoints": true
     },
     {
-      "idx": 17,
+      "idx": 22,
       "version": "7",
       "when": 1793280388890,
       "tag": "0017_ai_access",
       "breakpoints": true
     },
     {
-      "idx": 18,
+      "idx": 23,
+      "version": "7",
+      "when": 1795027622043,
+      "tag": "0017_spam_strictness",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
       "version": "7",
       "when": 1797424132672,
       "tag": "0018_pindah",
       "breakpoints": true
     },
     {
-      "idx": 19,
+      "idx": 25,
+      "version": "7",
+      "when": 1795027623043,
+      "tag": "0018_promotions",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
       "version": "7",
       "when": 1797424133672,
       "tag": "0019_domain_relays",
       "breakpoints": true
     },
     {
-      "idx": 20,
+      "idx": 27,
+      "version": "7",
+      "when": 1795027624043,
+      "tag": "0019_promotion_sender_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795027625043,
+      "tag": "0020_app_password_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
       "version": "7",
       "when": 1797424134672,
       "tag": "0020_relay_seen",
       "breakpoints": true
     },
     {
-      "idx": 21,
+      "idx": 30,
+      "version": "7",
+      "when": 1795027626043,
+      "tag": "0021_dav_enabled",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
       "version": "7",
       "when": 1797424135672,
       "tag": "0021_totp_used_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795027627043,
+      "tag": "0022_dav_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795027628043,
+      "tag": "0023_email_suppressions",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795027629043,
+      "tag": "0024_dmarc_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795027630043,
+      "tag": "0025_mta_sts_tls_rpt",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795027631043,
+      "tag": "0026_contact_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795027632043,
+      "tag": "0027_private_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798131601000,
+      "tag": "0028_spam_strictness_normal",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798131611000,
+      "tag": "0029_pindah_message_owner",
       "breakpoints": true
     }
   ]

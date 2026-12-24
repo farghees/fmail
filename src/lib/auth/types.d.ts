@@ -19,6 +19,7 @@ export type SessionUser = {
 	aiEnabled: boolean;
 	keyboardShortcutsEnabled: boolean;
 	spamProtectionEnabled: boolean;
+	spamStrictness: "relaxed" | "normal" | "strict";
 	trashRetentionDays: number | null;
 	showFullRecipientAddresses: boolean;
 	remoteContentMode: "ask" | "new_sender" | "allow";

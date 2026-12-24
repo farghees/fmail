@@ -1,4 +1,5 @@
 import { createElement, forwardRef, type ComponentType, type SVGProps } from "react";
+import { cn } from "@/lib/utils";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
 	ActivityIcon as HugeActivityIcon,
@@ -8,6 +9,7 @@ import {
 	ArrowDownIcon as HugeArrowDownIcon,
 	ArrowDownToLineIcon as HugeArrowDownToLineIcon,
 	ArrowLeftIcon as HugeArrowLeftIcon,
+	ArrowLeft02Icon as HugeArrowLeft02Icon,
 	ArrowRightIcon as HugeArrowRightIcon,
 	ArrowUpIcon as HugeArrowUpIcon,
 	AtSignIcon as HugeAtSignIcon,
@@ -20,6 +22,7 @@ import {
 	BotIcon as HugeBotIcon,
 	Building02Icon as HugeBuilding02Icon,
 	CalendarAdd02Icon as HugeCalendarAdd02Icon,
+	Calendar04Icon as HugeCalendar04Icon,
 	CalendarClockIcon as HugeCalendarClockIcon,
 	CalendarDaysIcon as HugeCalendarDaysIcon,
 	CameraIcon as HugeCameraIcon,
@@ -100,6 +103,7 @@ import {
 	PauseIcon as HugePauseIcon,
 	Note01Icon as HugeNote01Icon,
 	PenLineIcon as HugePenLineIcon,
+	Edit02Icon as HugeEdit02Icon,
 	Edit04Icon as HugeEdit04Icon,
 	PencilIcon as HugePencilIcon,
 	PlayIcon as HugePlayIcon,
@@ -107,6 +111,7 @@ import {
 	PresentationIcon as HugePresentationIcon,
 	QuoteIcon as HugeQuoteIcon,
 	RefreshCwIcon as HugeRefreshCwIcon,
+	Refresh01Icon as HugeRefresh01Icon,
 	RemoveFormattingIcon as HugeRemoveFormattingIcon,
 	RepeatIcon as HugeRepeatIcon,
 	ReplyAllIcon as HugeReplyAllIcon,
@@ -130,6 +135,7 @@ import {
 	SquareIcon as HugeSquareIcon,
 	StarIcon as HugeStarIcon,
 	StrikethroughIcon as HugeStrikethroughIcon,
+	TagIcon as HugeTagIcon,
 	TextAlignJustifyIcon as HugeTextAlignJustifyIcon,
 	TextAlignLeftIcon as HugeTextAlignLeftIcon,
 	TriangleAlertIcon as HugeTriangleAlertIcon,
@@ -137,6 +143,8 @@ import {
 	Undo02Icon as HugeUndo02Icon,
 	UnfoldMoreIcon as HugeUnfoldMoreIcon,
 	UploadIcon as HugeUploadIcon,
+	MoreVerticalCircle01Icon as HugeMoreVerticalCircle01Icon,
+	UserMultiple02Icon as HugeUserMultiple02Icon,
 	UserIcon as HugeUserIcon,
 	UserPlusIcon as HugeUserPlusIcon,
 	UserRoundIcon as HugeUserRoundIcon,
@@ -192,6 +200,7 @@ export const ArchiveRestore = createIcon(HugeArchiveRestoreIcon, "ArchiveRestore
 export const ArrowDown = createIcon(HugeArrowDownIcon, "ArrowDown");
 export const ArrowDownToLine = createIcon(HugeArrowDownToLineIcon, "ArrowDownToLine");
 export const ArrowLeft = createIcon(HugeArrowLeftIcon, "ArrowLeft");
+export const ArrowLeft02 = createIcon(HugeArrowLeft02Icon, "ArrowLeft02");
 export const ArrowRight = createIcon(HugeArrowRightIcon, "ArrowRight");
 export const ArrowUp = createIcon(HugeArrowUpIcon, "ArrowUp");
 export const AtSign = createIcon(HugeAtSignIcon, "AtSign");
@@ -203,6 +212,7 @@ export const BellRing = createIcon(HugeBellRingIcon, "BellRing");
 export const Bold = createIcon(HugeBoldIcon, "Bold");
 export const Bot = createIcon(HugeBotIcon, "Bot");
 export const Building2 = createIcon(HugeBuilding02Icon, "Building2");
+export const Calendar04 = createIcon(HugeCalendar04Icon, "Calendar04");
 export const CalendarClock = createIcon(HugeCalendarClockIcon, "CalendarClock");
 export const CalendarDays = createIcon(HugeCalendarDaysIcon, "CalendarDays");
 export const CalendarPlus2 = createIcon(HugeCalendarAdd02Icon, "CalendarPlus2");
@@ -244,9 +254,10 @@ export const FileWarning = createIcon(HugeFileExclamationPointIcon, "FileWarning
 export const Folder = createIcon(HugeFolderIcon, "Folder");
 export const FolderInput = createIcon(HugeFolderInputIcon, "FolderInput");
 export const FolderPlus = createIcon(HugeFolderPlusIcon, "FolderPlus");
-export const Forward = function (props) {
-	return createElement(createIcon(HugeReplyIcon, "Forward"), {...props, className: `${props.className} scale-x-[-1]`});
-}
+// Created once: building the icon component inside render gives React a new type every time and remounts the SVG.
+const ForwardBase = createIcon(HugeReplyIcon, "Forward");
+export const Forward: LucideIcon = (props) =>
+	createElement(ForwardBase, { ...props, className: cn(props.className, "scale-x-[-1]") });
 export const Globe2 = createIcon(HugeGlobeIcon, "Globe2");
 export const HardDrive = createIcon(HugeHardDriveIcon, "HardDrive");
 export const HelpCircle = createIcon(HugeHelpCircleIcon, "HelpCircle");
@@ -286,6 +297,7 @@ export const Pause = createIcon(HugePauseIcon, "Pause");
 export const PauseCircle = createIcon(HugePauseCircleIcon, "PauseCircle");
 export const Note = createIcon(HugeNote01Icon, "Note");
 export const PenLine = createIcon(HugePenLineIcon, "PenLine");
+export const Edit02 = createIcon(HugeEdit02Icon, "Edit02");
 export const Edit04 = createIcon(HugeEdit04Icon, "Edit04");
 export const Pencil = createIcon(HugePencilIcon, "Pencil");
 export const Play = createIcon(HugePlayIcon, "Play");
@@ -293,6 +305,7 @@ export const Plus = createIcon(HugePlusIcon, "Plus");
 export const Presentation = createIcon(HugePresentationIcon, "Presentation");
 export const Quote = createIcon(HugeQuoteIcon, "Quote");
 export const RefreshCw = createIcon(HugeRefreshCwIcon, "RefreshCw");
+export const Refresh01 = createIcon(HugeRefresh01Icon, "Refresh01");
 export const RemoveFormatting = createIcon(HugeRemoveFormattingIcon, "RemoveFormatting");
 export const Repeat2 = createIcon(HugeRepeatIcon, "Repeat2");
 export const Reply = createIcon(HugeReplyIcon, "Reply");
@@ -316,6 +329,7 @@ export const Sparkles = createIcon(HugeSparklesIcon, "Sparkles");
 export const Square = createIcon(HugeSquareIcon, "Square");
 export const Star = createIcon(HugeStarIcon, "Star");
 export const Strikethrough = createIcon(HugeStrikethroughIcon, "Strikethrough");
+export const Tag = createIcon(HugeTagIcon, "Tag");
 export const TextAlignJustify = createIcon(HugeTextAlignJustifyIcon, "TextAlignJustify");
 export const Trash2 = createIcon(HugeDelete02Icon, "Trash2");
 export const Underline = createIcon(HugeUnderlineIcon, "Underline");
@@ -325,6 +339,8 @@ export const UploadCloud = createIcon(HugeCloudUploadIcon, "UploadCloud");
 export const User = createIcon(HugeUserIcon, "User");
 export const UserPlus = createIcon(HugeUserPlusIcon, "UserPlus");
 export const UserRound = createIcon(HugeUserRoundIcon, "UserRound");
+export const MoreVerticalCircle01 = createIcon(HugeMoreVerticalCircle01Icon, "MoreVerticalCircle01");
+export const UserMultiple02 = createIcon(HugeUserMultiple02Icon, "UserMultiple02");
 export const Users = createIcon(HugeUsersIcon, "Users");
 export const UsersRound = createIcon(HugeUsersRoundIcon, "UsersRound");
 export const Webhook = createIcon(HugeWebhookIcon, "Webhook");

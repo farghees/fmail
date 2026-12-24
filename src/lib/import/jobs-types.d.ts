@@ -44,6 +44,11 @@ export type ImapImportSpec = {
 	limit: number;
 	importAll: boolean;
 	sources: ImapImportSource[];
+	/**
+	 * Set only by Pindah: an administrator copies the customer's old mail into the customer's own mailbox. The
+	 * administrator has no access to that mailbox, and every imported message, drafts included, belongs to its owner.
+	 */
+	forMailboxOwner?: true;
 };
 
 export type ImapImportCursor = {

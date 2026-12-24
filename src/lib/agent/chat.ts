@@ -1,4 +1,5 @@
 import { and, asc, desc, eq } from "drizzle-orm";
+import { isOthersDraft } from "@/lib/email/draft-access";
 import { streamText, stepCountIs } from "ai";
 import { getDb } from "@/db";
 import { agentChatMessages, agentConversations, mailboxAgentSettings, messages } from "@/db/schema";
@@ -31,6 +32,12 @@ export async function getAgentChatHistory(context: AgentToolContext, conversatio
 	return getDb(context.env).select().from(agentChatMessages).where(eq(agentChatMessages.conversationId, conversationId)).orderBy(asc(agentChatMessages.createdAt)).limit(200);
 }
 
+/** Tool results are trimmed for storage, but a proposal is applied from the stored copy and must stay whole. */
+function storedToolOutput(output: unknown): string {
+	const content = JSON.stringify(output) ?? "null";
+	return (output as { status?: unknown } | null)?.status === "pending_approval" ? content : content.slice(0, 12_000);
+}
+
 export async function createAgentChatStream(context: AgentToolContext, text: string, conversationId?: string, signal?: AbortSignal, timeZone?: string, currentMessageId?: string) {
 	timeZone = normalizeTimeZone(timeZone ?? context.timeZone);
 	context = { ...context, timeZone };
@@ -42,8 +49,8 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 	const selection = await getAgentModel(context.env, settings?.modelId);
 	if (!selection) throw new Error("AI provider is not configured");
 	// Ignored unless it is in this mailbox and visible to the user, matching get_email.
-	const [current] = currentMessageId ? await db.select({ id: messages.id, status: messages.status, userId: messages.userId }).from(messages).where(and(eq(messages.id, currentMessageId), eq(messages.mailboxId, context.mailboxId))).limit(1) : [];
-	const openEmailId = current && (current.status !== "draft" || current.userId === context.user.id) ? current.id : null;
+	const [current] = currentMessageId ? await db.select({ id: messages.id, status: messages.status, userId: messages.userId, privateDraft: messages.privateDraft }).from(messages).where(and(eq(messages.id, currentMessageId), eq(messages.mailboxId, context.mailboxId))).limit(1) : [];
+	const openEmailId = current && !isOthersDraft(current, context.user.id) ? current.id : null;
 	let conversation = conversationId ? await getAgentConversation(context, conversationId) : null;
 	if (conversationId && !conversation) throw new Error("Conversation not found");
 	if (!conversation) {
@@ -94,7 +101,7 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 						emit({ type: "tool", id: part.toolCallId, name: part.toolName, state: "running" });
 					} else if (part.type === "tool-result") {
 						const recordId = newId("chat");
-						await db.insert(agentChatMessages).values({ id: recordId, conversationId: id, role: "tool", toolName: part.toolName, content: (JSON.stringify(part.output) ?? "null").slice(0, 12_000) });
+						await db.insert(agentChatMessages).values({ id: recordId, conversationId: id, role: "tool", toolName: part.toolName, content: storedToolOutput(part.output) });
 						emit({ type: "tool", id: part.toolCallId, name: part.toolName, state: "complete", result: part.output, recordId });
 					} else if (part.type === "tool-error") {
 						const message = agentProviderErrorMessage(part.error);

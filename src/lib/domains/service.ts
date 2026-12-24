@@ -11,6 +11,7 @@ import {
 	deleteSendingSubdomain,
 	listSendingSubdomains,
 	type CfDnsRecord,
+	type EmailRoutingRuleCache,
 } from "@/lib/cloudflare-api";
 import { deleteEmailRoutingRulesForDomain } from "@/lib/domains/cloudflare-cleanup";
 import { isManualZone, provisionDomainOnCloudflare } from "@/lib/domains/provision";
@@ -19,9 +20,13 @@ import { rollbackDomainProvisioning } from "@/lib/domains/rollback";
 import type { DomainProvisioningChanges } from "@/lib/domains/types";
 import { findSendingSubdomain } from "@/lib/domains/sending-status";
 import { preflightDomain } from "@/lib/domains/preflight";
+import { assertNoRelatedDomain } from "@/lib/domains/adopt-zone";
+import { normalizeHostname } from "@/lib/domains/utils";
 import { hasCloudflareCredentials } from "@/lib/runtime";
 import { ensureDefaultMailbox } from "@/lib/domains/default-mailbox";
 import type { DefaultMailboxResult } from "@/lib/domains/default-mailbox-types";
+import { createAuditLog } from "@/lib/mailboxes/audit";
+import { assertDomainRemovable, assertMxChangeAllowed, ForceDeleteConfirmError, forceCleanupMtaSts, type ForceCleanup, republishMtaStsAfterMxChange } from "@/lib/deliverability/mta-sts-guard";
 
 export type DomainDnsView = {
 	routing: { records: CfDnsRecord[]; missing: CfDnsRecord[]; status?: string };
@@ -52,11 +57,14 @@ export async function addDomainForUser(
 	defaultMailbox?: DefaultMailboxResult;
 }> {
 	const db = getDb(env);
-	const normalizedHostname = hostname.toLowerCase().trim();
-	const [claimedHostname] = await db.select({ userId: domains.userId }).from(domains).where(eq(domains.hostname, normalizedHostname)).limit(1);
+	const normalizedHostname = normalizeHostname(hostname);
+	const [claimedHostname] = await db.select({ id: domains.id, userId: domains.userId }).from(domains).where(eq(domains.hostname, normalizedHostname)).limit(1);
 	if (claimedHostname && claimedHostname.userId !== userId) {
 		throw new Error("Domain is already registered");
 	}
+	// A re-add provisions the zone again (MX records, Email Routing, receiving provider), so it is an MX change like any other.
+	if (claimedHostname) await assertMxChangeAllowed(env, claimedHostname);
+	else await assertNoRelatedDomain(db, userId, normalizedHostname);
 	if (!options?.skipDns && hasCloudflareCredentials(env)) {
 		const { zone } = await preflightDomain(env, normalizedHostname);
 		const [claimedZone] = await db.select({ userId: domains.userId }).from(domains).where(and(
@@ -78,7 +86,8 @@ export async function addDomainForUser(
 		...options,
 		enableSending: requestedSending === "cloudflare",
 		enableRouting: receivingProvider === "cloudflare" ? (options?.enableRouting ?? true) : false,
-		replaceMxRecords: receivingProvider === "cloudflare" ? options?.replaceMxRecords : false,
+		// Routing is skipped for other receivers, so this only reaches the sending step then.
+		replaceMxRecords: options?.replaceMxRecords,
 	});
 	let insertedDomainId: string | null = null;
 	let domain: typeof domains.$inferSelect;
@@ -118,8 +127,9 @@ export async function addDomainForUser(
 			.from(mailboxes)
 			.innerJoin(domains, eq(mailboxes.domainId, domains.id))
 			.where(and(eq(domains.userId, userId), eq(mailboxes.useAllDomains, true)));
+		const ruleCache: EmailRoutingRuleCache = new Map();
 		const routingResults = await Promise.allSettled(
-			aliasMailboxes.map((mailbox) => ensureMailboxDomainRouting(env, db, mailbox)),
+			aliasMailboxes.map((mailbox) => ensureMailboxDomainRouting(env, db, mailbox, undefined, ruleCache)),
 		);
 		for (const result of routingResults) {
 			if (result.status === "rejected") console.warn("ensureMailboxDomainRouting", result.reason);
@@ -141,6 +151,8 @@ export async function addDomainForUser(
 		}
 		throw err;
 	}
+
+	if (claimedHostname) await republishMtaStsAfterMxChange(env, domain);
 
 	// Only after provisioning and the row both succeeded; a rolled-back add threw above. A domain that
 	// was already registered keeps its mailboxes as they are.
@@ -209,7 +221,8 @@ export async function removeDomainForUser(
 	env: CloudflareEnv,
 	userId: string,
 	domainId: string,
-): Promise<void> {
+	force?: { confirm: unknown },
+): Promise<ForceCleanup> {
 	const db = getDb(env);
 	const [domain] = await db
 		.select()
@@ -217,6 +230,18 @@ export async function removeDomainForUser(
 		.where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
 		.limit(1);
 	if (!domain) throw new Error("Domain not found");
+	let cleanup: ForceCleanup = { leftovers: [], cachedUntil: null };
+	if (force) {
+		// The admin typed the host name to skip the MTA-STS checks: clean up what DNS allows, report the rest, delete anyway.
+		if (typeof force.confirm !== "string" || force.confirm.trim().toLowerCase() !== domain.hostname) {
+			throw new ForceDeleteConfirmError(`Type the domain name (${domain.hostname}) to confirm the forced delete`);
+		}
+		cleanup = await forceCleanupMtaSts(env, domain);
+		await createAuditLog(env, { actorUserId: userId, action: "domain.force_delete", metadata: { hostname: domain.hostname, leftovers: cleanup.leftovers.map((record) => record.name), cachedUntil: cleanup.cachedUntil } });
+	} else {
+		// A published MTA-STS policy and our TLS-RPT address come off first (MtaStsBlockedError, 409 in the routes).
+		await assertDomainRemovable(env, domain);
+	}
 
 	try {
 		await deleteEmailRoutingRulesForDomain(env, domain.zoneId, domain.hostname);
@@ -245,6 +270,7 @@ export async function removeDomainForUser(
 	}
 
 	await db.delete(domains).where(eq(domains.id, domainId));
+	return cleanup;
 }
 
 export async function getDomainForUser(env: CloudflareEnv, userId: string, domainId: string) {
@@ -255,4 +281,15 @@ export async function getDomainForUser(env: CloudflareEnv, userId: string, domai
 		.where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
 		.limit(1);
 	return domain ?? null;
+}
+
+/**
+ * Columns to write when the operator flips the "DNS skipped" flag. A skipped
+ * domain on the manual zone was stored as pending, and nothing else activates
+ * it without Cloudflare credentials, so confirming the records are in place
+ * makes it live the way a manual domain added without skipping already is.
+ */
+export function dnsSkippedUpdate(domain: typeof domains.$inferSelect, dnsSkipped: boolean): Partial<typeof domains.$inferInsert> {
+	if (dnsSkipped || !isManualZone(domain.zoneId) || domain.status === "active") return { dnsSkipped };
+	return { dnsSkipped, status: "active", routingEnabled: true, routingStatus: "manual" };
 }

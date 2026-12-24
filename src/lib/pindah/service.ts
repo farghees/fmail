@@ -5,7 +5,8 @@ import { DEFAULT_FOLDER_COLOR } from "@/lib/folders/colors";
 import { newId } from "@/lib/ids";
 import { parseRawMime } from "@/lib/email/parse";
 import { fetchImapFolderHeaders, listImapFolders } from "@/lib/import/imap";
-import { assertSafeImapHost, isMissingImapFolderError } from "@/lib/import/imap-utils";
+import { assertSafeImapHost } from "@/lib/import/imap-host";
+import { isMissingImapFolderError } from "@/lib/import/imap-utils";
 import type { ImapImportSource } from "@/lib/import/jobs-types";
 import { createImapImportJob } from "@/lib/import/jobs";
 import { createAuditLog } from "@/lib/mailboxes/audit";
@@ -309,7 +310,7 @@ async function startRowCopy(env: Env, job: JobRow, row: RowRow, copyNo: 1 | 2): 
 			userId: job.createdByUserId ?? mailbox.userId,
 			mailboxId: row.targetMailboxId,
 			password,
-			spec: { host: row.host, port: row.port, secure: row.secure, username: row.username, limit: 100, importAll: true, sources },
+			spec: { host: row.host, port: row.port, secure: row.secure, username: row.username, limit: 100, importAll: true, sources, forMailboxOwner: true },
 		});
 		await db
 			.update(migrationRows)

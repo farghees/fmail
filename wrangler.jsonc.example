@@ -82,6 +82,12 @@
 			"simple": { "limit": 10, "period": 60 },
 		},
 		{
+			"name": "DAV_RATE_LIMIT",
+			// Not upstream's 1004: RELAY_IP_RATE_LIMIT below already uses that number, and a shared number shares the counters.
+			"namespace_id": "1006",
+			"simple": { "limit": 600, "period": 60 },
+		},
+		{
 			"name": "AGENT_RATE_LIMIT",
 			"namespace_id": "1002",
 			"simple": { "limit": 120, "period": 60 },

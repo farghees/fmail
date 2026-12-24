@@ -87,7 +87,7 @@ async function setup(t, rule = "") {
 const quiet = (t) => { for (const level of ["error", "warn", "info"]) t.mock.method(console, level, () => {}); };
 
 test("postal-mime's nesting cap is a MimeLimitError, rejected at once", async () => {
-	await assert.rejects(parseRawMime(nested), (error) => error instanceof MimeLimitError && /nesting depth/.test(error.message) && error.message.startsWith("Message rejected: "));
+	await assert.rejects(parseRawMime(nested), (error) => error instanceof MimeLimitError && /EMAXNESTINGDEPTH/.test(error.message) && error.message.startsWith("Message rejected: "));
 });
 
 test("queue: a transient parse fault rethrows and keeps the raw mail so it retries and then goes to dead/", async (t) => {

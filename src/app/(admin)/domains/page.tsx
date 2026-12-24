@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
+import { alertDialog, confirmDestructive } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -101,16 +102,49 @@ export default function DomainsPage() {
     },
   });
 
+  // A policy or TLS reports still published for the domain make the server answer 409; an admin can then force the
+  // delete by typing the host name. The answer lists the DNS records that are left to remove by hand.
   const remove = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await authFetch(`/api/domains/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(t("domains.removeFailed"));
+    mutationFn: async (domain: { id: string; hostname: string }) => {
+      const send = (force: boolean) =>
+        authFetch(`/api/domains/${domain.id}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: force ? JSON.stringify({ force: true, confirm: domain.hostname }) : undefined,
+        });
+      let res = await send(false);
+      let json = (await res.json().catch(() => null)) as { error?: string; code?: string; leftovers?: { name: string; type: string }[]; cachedUntil?: string | null } | null;
+      if (res.status === 409 && (json?.code === "MTA_STS_PUBLISHED" || json?.code === "TLS_RPT_ENABLED")) {
+        const forced = await confirmDestructive({
+          title: t("domains.forceRemove"),
+          message: t("domains.forceRemoveConfirm", { reason: json.error ?? "", host: domain.hostname }),
+          requireText: domain.hostname,
+          confirmLabel: t("domains.forceRemove"),
+        });
+        if (!forced) return null;
+        res = await send(true);
+        json = (await res.json().catch(() => null)) as typeof json;
+      }
+      if (!res.ok) throw new Error(json?.error ?? t("domains.removeFailed"));
+      return { hostname: domain.hostname, leftovers: json?.leftovers ?? [], cachedUntil: json?.cachedUntil ?? null };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["domains"] }),
+    onSuccess: async (result) => {
+      qc.invalidateQueries({ queryKey: ["domains"] });
+      if (!result || (result.leftovers.length === 0 && !result.cachedUntil)) return;
+      const lines = result.leftovers.map((record) => `${record.type} ${record.name}`);
+      await alertDialog({
+        title: t("domains.forceRemoved", { host: result.hostname }),
+        message: [
+          lines.length > 0 ? `${t("domains.forceRemovedRecords")}\n${lines.join("\n")}` : "",
+          result.cachedUntil ? t("domains.forceRemovedCache", { date: new Date(result.cachedUntil).toLocaleDateString() }) : "",
+        ].filter(Boolean).join("\n\n"),
+      });
+    },
+    onError: (error) => void alertDialog(error.message),
   });
 
-  const loadDns = async (id: string) => {
-    const res = await authFetch(`/api/domains/${id}/dns`);
+  const loadDns = async (id: string, recheck = false) => {
+    const res = await authFetch(`/api/domains/${id}/dns${recheck ? "?recheck=true" : ""}`);
     const json = (await res.json()) as {
       domain?: Domain;
       dns?: DomainDnsView;
@@ -177,7 +211,7 @@ export default function DomainsPage() {
       if (await confirmMxReplacement(res, json)) ({ res, json } = await put(true));
       if (!res.ok) throw new Error(json.error ?? t("domains.sendingChangeFailed"));
       if (json.warning) setSendingMessage(json.warning);
-      await loadDns(id);
+      await loadDns(id, true);
       qc.invalidateQueries({ queryKey: ["domains"] });
     } catch (error) {
       setSendingMessage(error instanceof Error ? error.message : t("domains.sendingChangeFailed"));
@@ -202,7 +236,7 @@ export default function DomainsPage() {
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error ?? t("domains.receivingChangeFailed"));
-      await loadDns(id);
+      await loadDns(id, true);
       qc.invalidateQueries({ queryKey: ["domains"] });
     } catch (error) {
       setReceivingMessage(error instanceof Error ? error.message : t("domains.receivingChangeFailed"));
@@ -211,9 +245,13 @@ export default function DomainsPage() {
     }
   };
 
-  const refreshExpandedDns = () => {
+  const refreshExpandedDns = async () => {
     if (!expandedDomainId) return;
-    void loadDns(expandedDomainId).catch(() => undefined);
+    try {
+      await loadDns(expandedDomainId, true);
+    } catch (error) {
+      setSetupMessage(error instanceof Error ? error.message : t("domains.dnsLoadFailed"));
+    }
     qc.invalidateQueries({ queryKey: ["domains"] });
   };
 
@@ -250,7 +288,7 @@ export default function DomainsPage() {
           ...current,
           [dnsView.domain.id]: updatedView,
         }));
-      } else await loadDns(dnsView.domain.id);
+      } else await loadDns(dnsView.domain.id, true);
       qc.invalidateQueries({ queryKey: ["domains"] });
     } catch (error) {
       setSetupMessage(error instanceof Error ? error.message : t("domains.dnsSetupFailed"));
@@ -261,7 +299,7 @@ export default function DomainsPage() {
 
   const inspectDomain = async () => {
     const normalized = hostname.toLowerCase().trim();
-    if (skipDns || normalized.length < 3 || domainCheck?.hostname === normalized) return;
+    if (!managesDns || skipDns || normalized.length < 3 || domainCheck?.hostname === normalized) return;
 
     setDomainChecking(true);
     setDomainCheckError(null);
@@ -389,7 +427,7 @@ export default function DomainsPage() {
               </div>
                 </>
               )}
-              {domainCheck && !skipDns && (
+              {managesDns && domainCheck && !skipDns && (
                 <div className="flex items-center gap-3 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
                   <CheckCircle2 className="h-4 w-4" />
                   {t("setup.domainFound", { zone: domainCheck.zone.name })}
@@ -403,7 +441,7 @@ export default function DomainsPage() {
               {create.isError && (
                 <div className="space-y-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                   <p>{(create.error as Error).message}</p>
-                  {!isMxConflictError(create.error) && (
+                  {managesDns && !isMxConflictError(create.error) && (
                     <div className="space-y-2">
                       <p className="font-medium">
                         {t("domains.tokenPermissions")}
@@ -448,6 +486,7 @@ export default function DomainsPage() {
             return (
               <DomainItemCard
                 key={d.id}
+                managesDns={managesDns}
                 dns={dns}
                 dnsDetails={dnsViews[d.id]?.dns}
                 onSendingProviderChange={changeSendingProvider}

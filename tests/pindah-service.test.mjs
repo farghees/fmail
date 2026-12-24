@@ -80,7 +80,7 @@ beforeEach(() => {
 });
 after(() => t?.sqlite.close());
 
-const row = (n, host = "imap.old.test") => ({ oldAddress: `box${n}@old.test`, host, port: 993, secure: true, username: `box${n}@old.test`, password: `pw-${n}-secret` });
+const row = (n, host = "imap.old.com") => ({ oldAddress: `box${n}@old.test`, host, port: 993, secure: true, username: `box${n}@old.test`, password: `pw-${n}-secret` });
 async function newJob(rows = 3, host) {
 	const id = await svc.createJob(t.env, "u_admin", { name: "Acme Sdn Bhd", domainId: "d1" });
 	for (let n = 1; n <= rows; n++) await svc.addRow(t.env, admin, id, row(n, host), { mailboxId: `m${n}`, address: `box${n}@x.test` });
@@ -119,7 +119,7 @@ test("copy 1 is rate-limited to two rows per host and the rest start as earlier 
 
 test("a different host is not held back by another host's cap", async () => {
 	const id = await svc.createJob(t.env, "u_admin", { name: "Mixed", domainId: "d1" });
-	for (const [n, host] of [[1, "a.test"], [2, "a.test"], [3, "a.test"], [1, "b.test"]]) {
+	for (const [n, host] of [[1, "a.com"], [2, "a.com"], [3, "a.com"], [1, "b.com"]]) {
 		await svc.addRow(t.env, admin, id, { ...row(n, host), oldAddress: `${n}@${host}` }, { mailboxId: `m${n}`, address: `box${n}@x.test` });
 	}
 	await svc.startCopy1(t.env, "u_admin", id);
@@ -272,7 +272,7 @@ test("report link: bad token 404, valid token 200 without any credential, revoke
 	assert.match(ok.headers.get("content-security-policy"), /default-src 'none'/);
 	const html = await ok.text();
 	assert.match(html, /Tiada Emel Hilang ✅/);
-	for (const secret of ["pw-1-secret", "imap.old.test", "password_enc", "v1."]) assert.ok(!html.includes(secret), `no ${secret}`);
+	for (const secret of ["pw-1-secret", "imap.old.com", "password_enc", "v1."]) assert.ok(!html.includes(secret), `no ${secret}`);
 	assert.match(await (await fetchReport(token, "?lang=en")).text(), /No Email Lost ✅/);
 	t.user = admin;
 	await call(action, "POST", { action: "revoke" }, { id });

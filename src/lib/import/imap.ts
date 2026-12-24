@@ -1,7 +1,7 @@
 import type { ImportMessageInput } from "./types";
 import type { ImapImportInput } from "./imap-types";
 import {
-	assertSafeImapHost,
+	encodeImapMailboxName,
 	getLiteralLength,
 	planImapFetchGroups,
 	isTaggedCompletion,
@@ -11,6 +11,7 @@ import {
 	quoteImapString,
 	selectImapUidBatch,
 } from "./imap-utils";
+import { assertImapHostResolvesPublic, assertSafeImapHost } from "./imap-host";
 
 type CloudflareSocketConnect = (
 	address: { hostname: string; port: number },
@@ -31,6 +32,12 @@ async function getCloudflareSocketConnect(): Promise<CloudflareSocketConnect> {
 	}
 }
 
+// The server is chosen by the user, so what it can make us hold and for how long is bounded.
+const MAX_IMAP_LINE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAP_LITERAL_BYTES = 64 * 1024 * 1024;
+const MAX_IMAP_RESPONSE_CHARS = 16 * 1024 * 1024;
+const IMAP_CONNECTION_TIMEOUT_MS = 5 * 60 * 1000;
+
 /** UIDs per header FETCH; replies are small, so this only bounds the command line length. */
 const IMAP_HEADER_BATCH = 200;
 
@@ -46,6 +53,7 @@ class ImapConnection {
 	private end = 0;
 	private scanned = 0;
 	private tagCounter = 0;
+	private deadline = Date.now() + IMAP_CONNECTION_TIMEOUT_MS;
 
 	constructor(socket: Socket) {
 		this.reader = socket.readable.getReader();
@@ -69,8 +77,11 @@ class ImapConnection {
 		const tag = this.nextTag();
 		await this.write(`${tag} ${command}\r\n`);
 		const lines: string[] = [];
+		let received = 0;
 		while (true) {
 			const line = await this.readLine();
+			received += line.length;
+			if (received > MAX_IMAP_RESPONSE_CHARS) throw new Error("IMAP response is too large");
 			lines.push(line);
 			if (isTaggedCompletion(line, tag)) {
 				if (!line.toUpperCase().includes(" OK")) {
@@ -91,21 +102,6 @@ class ImapConnection {
 			if (uid && size) sizes.set(uid, Number(size));
 		}
 		return sizes;
-	}
-
-	/**
-	 * Sends every FETCH before reading any reply, so a group costs one round trip
-	 * instead of one per message. Replies come back in command order.
-	 */
-	async fetchMessages(uids: string[]): Promise<{ uid: string; raw: ArrayBuffer; flags: string[] }[]> {
-		const tags = uids.map(() => this.nextTag());
-		// BODY.PEEK[] leaves the source's \Seen flag untouched, unlike RFC822.
-		await this.write(uids.map((uid, index) => `${tags[index]} UID FETCH ${uid} (FLAGS BODY.PEEK[])\r\n`).join(""));
-		const fetched: { uid: string; raw: ArrayBuffer; flags: string[] }[] = [];
-		for (const [index, uid] of uids.entries()) {
-			fetched.push({ uid, ...(await this.readFetchReply(tags[index])) });
-		}
-		return fetched;
 	}
 
 	/**
@@ -139,26 +135,45 @@ class ImapConnection {
 		}
 	}
 
-	private async readFetchReply(tag: string): Promise<{ raw: ArrayBuffer; flags: string[] }> {
-		let raw: ArrayBuffer | null = null;
-		let flags: string[] = [];
-
-		while (true) {
+	/**
+	 * Sends every FETCH before reading any reply, so a group costs one round trip
+	 * instead of one per message. Replies come back in command order.
+	 */
+	async fetchMessages(uids: string[]): Promise<{ uid: string; raw: ArrayBuffer; flags: string[] }[]> {
+		const tags = uids.map(() => this.nextTag());
+		// BODY.PEEK[] leaves the source's \Seen flag untouched, unlike RFC822.
+		await this.write(uids.map((uid, index) => `${tags[index]} UID FETCH ${uid} (FLAGS BODY.PEEK[])\r\n`).join(""));
+		// Untagged FETCH data is matched to its message by UID, not by position: servers such as
+		// Dovecot may send every pipelined reply's data before (or interleaved with) the tagged OKs.
+		const raws = new Map<string, ArrayBuffer>();
+		const flagsByUid = new Map<string, string[]>();
+		const pending = new Set(tags);
+		let current: { uid?: string; raw?: ArrayBuffer; flags?: string[] } | null = null;
+		const settle = () => {
+			if (!current?.uid) return;
+			if (current.raw) raws.set(current.uid, current.raw);
+			if (current.flags) flagsByUid.set(current.uid, current.flags);
+		};
+		while (pending.size > 0) {
 			const line = await this.readLine();
-			flags = parseFetchFlags(line) ?? flags;
-			const literalLength = getLiteralLength(line);
-			if (literalLength !== null) {
-				raw = await this.readBytes(literalLength);
+			const tag = tags.find((candidate) => pending.has(candidate) && isTaggedCompletion(line, candidate));
+			if (tag) {
+				if (!line.toUpperCase().includes(" OK")) throw new Error(`IMAP fetch failed: ${line}`);
+				pending.delete(tag);
 				continue;
 			}
-			if (isTaggedCompletion(line, tag)) {
-				if (!line.toUpperCase().includes(" OK")) {
-					throw new Error(`IMAP fetch failed: ${line}`);
-				}
-				if (!raw) throw new Error("IMAP fetch returned no message");
-				return { raw, flags };
-			}
+			if (/^\* \d+ FETCH\b/i.test(line)) current = {};
+			if (!current) continue;
+			current.uid = line.match(/\bUID (\d+)/i)?.[1] ?? current.uid;
+			current.flags = parseFetchFlags(line) ?? current.flags;
+			const literalLength = getLiteralLength(line);
+			if (literalLength !== null) current.raw = await this.readBytes(literalLength);
+			settle();
 		}
+		return uids.flatMap((uid) => {
+			const raw = raws.get(uid);
+			return raw ? [{ uid, raw, flags: flagsByUid.get(uid) ?? [] }] : [];
+		});
 	}
 
 	private nextTag(): string {
@@ -179,12 +194,14 @@ class ImapConnection {
 				this.scanned = this.start;
 				return line;
 			}
+			if (this.end - this.start > MAX_IMAP_LINE_BYTES) throw new Error("IMAP response line is too long");
 			this.scanned = Math.max(this.start, this.end - 1);
 			await this.readMore();
 		}
 	}
 
 	private async readBytes(length: number): Promise<ArrayBuffer> {
+		if (length > MAX_IMAP_LITERAL_BYTES) throw new Error("IMAP message is too large");
 		while (this.end - this.start < length) {
 			await this.readMore();
 		}
@@ -195,7 +212,11 @@ class ImapConnection {
 	}
 
 	private async readMore(): Promise<void> {
-		const { value, done } = await this.reader.read();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error("IMAP connection timed out")), Math.max(0, this.deadline - Date.now()));
+		});
+		const { value, done } = await Promise.race([this.reader.read(), timeout]).finally(() => clearTimeout(timer));
 		if (done || !value) throw new Error("IMAP connection closed unexpectedly");
 		this.ensureCapacity(value.byteLength);
 		this.buffer.set(value, this.end);
@@ -230,6 +251,7 @@ function findCrlf(buffer: Uint8Array, from: number, to: number): number {
 /** Connects and logs in. The connection is closed again when login fails. */
 async function openImap(input: Omit<ImapImportInput, "folder" | "limit" | "offset">): Promise<ImapConnection> {
 	assertSafeImapHost(input.host);
+	await assertImapHostResolvesPublic(input.host);
 	const connect = await getCloudflareSocketConnect();
 	const socket = connect(
 		{ hostname: input.host, port: input.port },
@@ -252,7 +274,7 @@ export type ImapFolderHeaders = { uid: string; size: number; header: ArrayBuffer
 export async function fetchImapFolderHeaders(input: Omit<ImapImportInput, "limit" | "offset">): Promise<ImapFolderHeaders> {
 	const imap = await openImap(input);
 	try {
-		await imap.command(`EXAMINE ${quoteImapString(input.folder)}`);
+		await imap.command(`EXAMINE ${quoteImapString(encodeImapMailboxName(input.folder))}`);
 		const uids = (await imap.command("UID SEARCH ALL")).flatMap(parseSearchUids);
 		const headers: ImapFolderHeaders = [];
 		for (let index = 0; index < uids.length; index += IMAP_HEADER_BATCH) {
@@ -276,13 +298,16 @@ export type ImapFetchResult = {
 export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFetchResult> {
 	const imap = await openImap(input);
 	try {
-		await imap.command(`EXAMINE ${quoteImapString(input.folder)}`);
+		await imap.command(`EXAMINE ${quoteImapString(encodeImapMailboxName(input.folder))}`);
 		const searchLines = await imap.command("UID SEARCH ALL");
 		const batch = selectImapUidBatch(searchLines.flatMap(parseSearchUids), input.limit, input.offset);
 		const messages: ImportMessageInput[] = [];
 		const newestFirst = [...batch.uids].reverse();
 		const sizes = await imap.fetchSizes(newestFirst);
+		// Counts every UID asked for, so one the server has no body for is passed over instead of re-requested forever.
+		let attempted = 0;
 		for (const group of planImapFetchGroups(newestFirst, sizes)) {
+			attempted += group.length;
 			for (const { uid, raw, flags } of await imap.fetchMessages(group)) {
 				messages.push({
 					filename: `${input.folder}-${uid}.eml`,
@@ -293,11 +318,11 @@ export async function fetchImapMessages(input: ImapImportInput): Promise<ImapFet
 			}
 		}
 		await imap.command("LOGOUT").catch(() => undefined);
-		const complete = messages.length === batch.uids.length;
+		const complete = attempted === batch.uids.length;
 		return {
 			messages: messages.reverse(),
 			total: batch.total,
-			nextOffset: complete ? batch.nextOffset : Math.min(input.offset, batch.total) + messages.length,
+			nextOffset: complete ? batch.nextOffset : Math.min(input.offset, batch.total) + attempted,
 		};
 	} finally {
 		await imap.close();
@@ -309,7 +334,7 @@ export async function listImapFolders(input: Omit<ImapImportInput, "folder" | "l
 	try {
 		const lines = await imap.command('LIST "" "*"');
 		await imap.command("LOGOUT").catch(() => undefined);
-		return Array.from(new Set(lines.map(parseListMailboxName).filter((name): name is string => !!name)));
+		return Array.from(new Set(lines.map((line, index) => parseListMailboxName(line, lines[index + 1])).filter((name): name is string => !!name)));
 	} finally {
 		await imap.close();
 	}

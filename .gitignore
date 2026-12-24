@@ -73,3 +73,7 @@ skills-lock.json
 # Your deployment config (copy wrangler.jsonc.example to wrangler.jsonc and fill it in). Never commit it.
 /wrangler.jsonc
 /deploy/cloudflare-email-relay/wrangler.jsonc
+/tests/.tmp-*
+
+# Written for the length of `npm run build:vercel` by scripts/build-vercel.mjs
+/src/pages/

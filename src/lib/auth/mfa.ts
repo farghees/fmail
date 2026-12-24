@@ -24,7 +24,7 @@ export async function getMfaStatus(env: CloudflareEnv, user: { id: string; totpE
 export async function beginMfaEnrollment(env: CloudflareEnv, user: { id: string; email: string }): Promise<MfaEnrollment> {
 	const db = getDb(env);
 	const secret = generateTotpSecret();
-	await db.update(users).set({ totpSecret: secret, totpEnabled: false, totpConfirmedAt: null, totpLastUsedStep: null }).where(eq(users.id, user.id));
+	await db.update(users).set({ totpSecret: secret, totpEnabled: false, totpConfirmedAt: null, totpLastStep: null }).where(eq(users.id, user.id));
 	const { appName } = await getBranding(env);
 	const otpauthUrl = buildOtpauthUrl({ issuer: appName, account: user.email, secret });
 	const qrSvg = await QRCode.toString(otpauthUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
@@ -44,7 +44,7 @@ export async function confirmMfaEnrollment(
 
 	const db = getDb(env);
 	// The confirming code is spent: it cannot also sign in.
-	await db.update(users).set({ totpEnabled: true, totpConfirmedAt: new Date(), requireSecondFactor: true, totpLastUsedStep: step }).where(eq(users.id, user.id));
+	await db.update(users).set({ totpEnabled: true, totpConfirmedAt: new Date(), requireSecondFactor: true, totpLastStep: step }).where(eq(users.id, user.id));
 	const recoveryCodes = await issueRecoveryCodes(env, user.id);
 	// Other sessions predate the second factor; make them sign in again with it.
 	await deleteUserSessions(env, user.id, currentSessionToken);
@@ -67,7 +67,7 @@ export async function disableMfa(env: CloudflareEnv, userId: string): Promise<vo
 			totpSecret: null,
 			totpEnabled: false,
 			totpConfirmedAt: null,
-			totpLastUsedStep: null,
+			totpLastStep: null,
 			requireSecondFactor: sql`case when ${users.passkeyCount} > 0 then ${users.requireSecondFactor} else false end`,
 		})
 		.where(eq(users.id, userId));
@@ -75,15 +75,15 @@ export async function disableMfa(env: CloudflareEnv, userId: string): Promise<vo
 }
 
 /**
- * Record a TOTP step as used. The conditional update is the check: of any number of concurrent requests with the
- * same code (across Worker isolates too) only one changes a row, and a step at or below the last accepted one never
- * does. A user with no step yet (every existing 2FA user) has NULL, which any step beats.
+ * Record a TOTP step as used. The conditional update is the check: of any
+ * number of concurrent requests with the same code, only one changes a row,
+ * and a step at or below the last accepted one never does.
  */
 async function claimTotpStep(env: CloudflareEnv, userId: string, step: number): Promise<boolean> {
 	const claimed = await getDb(env)
 		.update(users)
-		.set({ totpLastUsedStep: step })
-		.where(and(eq(users.id, userId), or(isNull(users.totpLastUsedStep), lt(users.totpLastUsedStep, step))))
+		.set({ totpLastStep: step })
+		.where(and(eq(users.id, userId), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))))
 		.returning({ id: users.id });
 	return claimed.length > 0;
 }

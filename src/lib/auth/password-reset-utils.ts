@@ -50,6 +50,6 @@ export function trustedResetOrigin(env: ResetOriginEnv, requestUrl: string, requ
 		if (host in getHostBranding(env)) return `https://${host}`;
 	}
 	if (appOrigin) return appOrigin.origin;
-	if (env.MAILFLARE_RUNTIME === "node") return null;
+	if (env.MAILFLARE_RUNTIME === "node" || env.MAILFLARE_RUNTIME === "vercel") return null;
 	return new URL(requestUrl).origin;
 }

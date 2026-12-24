@@ -200,13 +200,13 @@ test("rate limits: per client IP before the signature is checked, per domain aft
 	assert.deepEqual(spent, []);
 });
 
-test("the header map arrives as base64 of UTF-8 JSON (non-ASCII safe) and is handed to the intake; garbage is ignored", async (t) => {
+test("the header map arrives as base64 of UTF-8 JSON (non-ASCII safe) and is handed to the intake; garbage falls back to the message's own headers", async (t) => {
 	const { env, queued } = await fixture(t);
 	const map = JSON.stringify({ subject: "Tuan Haji — cenderamata 🎁", "x-long": "a".repeat(5000) });
 	assert.equal((await handleRelayInbound(env, await signed({ headers: b64(map) }))).status, 200);
 	assert.equal(queued[0].headers.subject, "Tuan Haji — cenderamata 🎁");
 	assert.equal((await handleRelayInbound(env, await signed({ headers: "%%%not base64", ts: Math.floor(Date.now() / 1000) + 1 }))).status, 200);
-	assert.deepEqual(queued[1].headers, {});
+	assert.equal(queued[1].headers.subject, "hi");
 });
 
 test("an unknown mailbox is a permanent refusal (422), not stored", async (t) => {
