@@ -8,6 +8,8 @@ import { build } from "esbuild";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const directory = mkdtempSync(join(root, "tests", ".tmp-inbound-transient-"));
 after(() => rmSync(directory, { recursive: true, force: true }));
+// The bundled worker keeps a handle open past the test run; sweep again when the process exits.
+process.on("exit", () => rmSync(directory, { recursive: true, force: true }));
 
 // The parser is replaced so each test chooses how it fails.
 const mocks = {
