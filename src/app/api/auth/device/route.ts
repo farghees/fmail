@@ -61,7 +61,7 @@ export async function POST(request: Request) {
 		if (!challengeUserId) return json({ error: "This sign-in attempt has expired. Start again." }, 401);
 		const [user] = await db.select().from(users).where(eq(users.id, challengeUserId)).limit(1);
 		if (!user || user.disabled || user.deletedAt) return json({ error: "Account disabled" }, 403);
-		if (!(await verifySecondFactor(env, user, parsed.data.code))) return json({ error: "That code did not match" }, 401);
+		if (!(await verifySecondFactor(env, user, parsed.data.code))) return json({ error: "That code did not match, or it was already used. Wait for the next code" }, 401);
 		if (!(await consumeLoginChallenge(env, parsed.data.challengeToken))) {
 			return json({ error: "This sign-in attempt has expired. Start again." }, 401);
 		}

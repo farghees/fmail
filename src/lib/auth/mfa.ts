@@ -40,7 +40,7 @@ export async function confirmMfaEnrollment(
 	if (!user.totpSecret) return { ok: false, error: "Start enrolment first" };
 	if (user.totpEnabled) return { ok: false, error: "Two-factor authentication is already on" };
 	const step = await matchTotpStep(user.totpSecret, code);
-	if (step === null) return { ok: false, error: "That code did not match. Check the time on your device and try again." };
+	if (step === null) return { ok: false, error: "That code did not match, or it was already used. Each code works once: check the time on your device or wait for the next code." };
 
 	const db = getDb(env);
 	// The confirming code is spent: it cannot also sign in.

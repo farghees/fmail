@@ -46,7 +46,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
 	passkey_only_password: "This account uses passkeys only. Send it a recovery link instead.",
 	account_disabled: "This account is disabled.",
 	passkey_cancelled: "The passkey prompt was cancelled or timed out.",
-	code_mismatch: "That code did not match.",
+	code_mismatch: "That code did not match, or it was already used. Each code works once: wait for the next one.",
 	invalid_credentials: "Invalid email or password.",
 	password_incorrect: "Password is incorrect.",
 	invalid_request: "Invalid request.",
