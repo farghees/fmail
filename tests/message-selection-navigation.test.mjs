@@ -18,6 +18,8 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The split layout measures itself; jsdom has no layout and would always report 0, which means one column.
+Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1200 });
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.ResizeObserver = class {
@@ -98,6 +100,7 @@ export function usePageLoading() {}
 `],
 	["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
 export function useHasHover() { return true; }
 `],

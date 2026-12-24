@@ -40,3 +40,10 @@ Then update the table above and put the tag and commit in the commit message.
 - `Message-ID` is dropped before a Cloudflare Email Sending call, which refuses it (a retry after Resend would carry one).
 - The default Email Routing worker name is `fmail`.
 - Licence: `MAILFLARE_SELF_LICENSED=1` in `src/lib/licenses/service.ts`.
+
+## Progress of the v0.5.7 merge
+
+Only results produced after the 2026-12-25 server restart are listed; earlier runs lost their logs and were repeated. Scripts and logs are kept outside the repository.
+
+- [x] Conflicts resolved, merge committed (`7e4fe8f3`)
+- [x] Selection tests repaired: they need a page width since the split layout measures itself

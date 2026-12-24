@@ -132,7 +132,7 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 
 - [INSTALL.md](INSTALL.md): installation guide for an AI agent (also fine for humans)
 - [Google sign-up](docs/google-signup.md)
-- [Syncing with upstream Mailflare](docs/upstream.md): fmail is at upstream `v0.5.7`
+- [Syncing with upstream Mailflare](docs/upstream-sync.md): fmail is at upstream `v0.5.7`
 - [Deployment and configuration](docs/deployment.md) (inherited from upstream, see the note at its top)
 - [Databases](docs/databases.md), [Providers](docs/providers.md), [API](docs/api.md), [Email assistant and MCP](docs/email-assistant-and-mcp.md), [Localization](docs/localization.md), [Troubleshooting](docs/troubleshooting.md)
 
