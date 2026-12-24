@@ -35,11 +35,19 @@ export async function parseRawMime(raw: ArrayBuffer): Promise<ParsedEmail> {
 	if (limitReason) throw new MimeLimitError(limitReason);
 	// forceRfc822Attachments keeps postal-mime from re-parsing inline message/rfc822 with fresh
 	// options, which would reset the nesting cap at every level.
-	const email = await PostalMime.parse(raw, {
-		maxNestingDepth: MIME_LIMITS.maxNestingDepth,
-		maxHeadersSize: MIME_LIMITS.maxHeaderBytes,
-		forceRfc822Attachments: true,
-	});
+	let email: Awaited<ReturnType<typeof PostalMime.parse>>;
+	try {
+		email = await PostalMime.parse(raw, {
+			maxNestingDepth: MIME_LIMITS.maxNestingDepth,
+			maxHeadersSize: MIME_LIMITS.maxHeaderBytes,
+			forceRfc822Attachments: true,
+		});
+	} catch (error) {
+		// postal-mime enforces the two limits above with "Maximum ..." errors. They are deterministic, so reject at once
+		// like the preflight does instead of letting a retry repeat the work.
+		if (error instanceof Error && error.message.startsWith("Maximum ")) throw new MimeLimitError(`Message rejected: ${error.message}.`);
+		throw error;
+	}
 	const date = email.date ? new Date(email.date) : null;
 	return {
 		subject: email.subject ?? null,

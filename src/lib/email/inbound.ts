@@ -2,7 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { messages, outboundJobs, users } from "@/db/schema";
 import { newId } from "@/lib/ids";
-import { buildSnippet, parseRawMime } from "@/lib/email/parse";
+import { buildSnippet, MimeLimitError, parseRawMime } from "@/lib/email/parse";
 import { boundParsedEmail } from "@/lib/email/inbound-limits";
 import { resolveInboundAddress, resolveInboxRuleDestination } from "@/lib/email/routing";
 import { dispatchWebhooks } from "@/lib/email/webhooks";
@@ -95,7 +95,9 @@ export async function processInboundMessage(
 	try {
 		parsed = boundParsedEmail(await parseRawMime(buffer));
 	} catch (error) {
-		// Deterministic: a retry would repeat the same expensive parse, so drop the message.
+		// Only mail that can never parse within the limits is dropped. Anything else (memory, runtime) says nothing about
+		// the message: rethrow so the queue retries and, after the last attempt, moves it to dead/ instead of losing it.
+		if (!(error instanceof MimeLimitError)) throw error;
 		console.warn(`Inbound MIME rejected for ${payload.to}`, error);
 		await env.BUCKET.delete(payload.rawR2Key);
 		return;
