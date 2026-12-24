@@ -110,3 +110,14 @@ test("a failing queue is also a 503 and releases the guard", async (t) => {
 	assert.equal((await handleRelayInbound(env, await signed())).status, 503);
 	assert.equal(database.db.prepare("SELECT count(*) AS n FROM relay_seen").get().n, 0);
 });
+
+test("a failed forward with no mailbox to keep the message is a 503 that releases the guard", async (t) => {
+	t.mock.method(console, "error", () => {});
+	t.mock.method(console, "warn", () => {});
+	const { env, database, queued, domainId } = await fixture(t);
+	database.db.prepare("INSERT INTO routing_rules (id, user_id, domain_id, scope, mailbox_id, pattern, action, forward_to, keep_copy, enabled, priority, created_at) VALUES ('r', 'u1', ?, 'domain', NULL, '*', 'forward', 'team@elsewhere.test', 0, 1, 10, 1)").run(domainId);
+	const res = await handleRelayInbound(env, await signed({ to: "ghost@acme.my" }));
+	assert.equal(res.status, 503);
+	assert.equal(queued.length, 0);
+	assert.equal(database.db.prepare("SELECT count(*) AS n FROM relay_seen").get().n, 0);
+});

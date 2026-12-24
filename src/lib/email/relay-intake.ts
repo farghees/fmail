@@ -95,9 +95,11 @@ export async function handleRelayInbound(env: CloudflareEnv, request: Request): 
 	if (inserted.length === 0) return json({ error: "Replayed request" }, 409);
 	await db.delete(relaySeen).where(lt(relaySeen.seenAt, new Date(Date.now() - 2 * INBOUND_SIGNATURE_MAX_AGE_SECONDS * 1000))).catch((error) => console.warn("Relay replay sweep failed", error));
 
-	// Past the replay guard, a throw is a transient fault (parser memory, D1, R2, queue). Answer 503 so the relay
-	// retries, and release the guard row: a retry of the same signed request must not meet a 409, which the relay
-	// treats as permanent and bounces. Nothing was queued, so freeing the signature cannot cause a duplicate.
+	// Past the replay guard, a throw is a transient fault (parser memory, D1, R2, queue), or a failed forward with no
+	// mailbox to keep the message. Answer 503 so the relay retries. Also release the guard row, so that if the relay
+	// re-sends the same signed request it does not meet a 409 (a permanent refusal in this contract); an SMTP-level
+	// retry arrives with a new timestamp and signature anyway. queue.send is the last step of the intake, so a throw
+	// means nothing was queued and freeing the signature cannot cause a duplicate.
 	try {
 		const attachmentLimitReason = await inboundAttachmentLimitReasonFromRaw(raw);
 		if (attachmentLimitReason) return json({ action: "reject", reason: attachmentLimitReason });

@@ -28,6 +28,9 @@ export async function intakeIncomingMail(env: CloudflareEnv, input: IntakeInput,
 	if (decision?.action === "forward" && decision.forwardTo) {
 		const forwarded = await actions.forward?.(decision.forwardTo, marker);
 		if (forwarded) forwardedTo = decision.forwardTo;
+		// Nothing was forwarded and there is no mailbox to store it in: accepting it would lose it. Throw so the sender
+		// (SMTP 4xx) or relay (503) retries.
+		if (!forwarded && !decision.mailbox) throw new Error(`Forward to ${decision.forwardTo} failed and ${input.to} has no mailbox to keep the message`);
 		if (forwarded && !decision.keepCopy) return { action: "forward", forwardedTo };
 	}
 

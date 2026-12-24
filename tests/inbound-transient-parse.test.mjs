@@ -71,11 +71,15 @@ await build({
 		setup(builder) {
 			// Only the attachment check is replaced: it throws the way the real one now does for a transient parse fault.
 			builder.onResolve({ filter: /inbound-attachments$/ }, () => ({ path: "attachments", namespace: "stub" }));
+			// Routing and forwarding are decided per test through globals.
+			builder.onResolve({ filter: /email\/incoming$/ }, () => ({ path: "incoming", namespace: "stub" }));
 			builder.onResolve({ filter: /^(vinext\/|cloudflare:workers$)/ }, ({ path }) => ({ path, namespace: "stub" }));
 			builder.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({
 				loader: "js",
 				contents: path === "attachments"
-					? "export const inboundAttachmentLimitReason = () => null; export const inboundAttachmentLimitReasonFromRaw = async () => { throw new RangeError('Array buffer allocation failed'); };"
+					? "export const inboundAttachmentLimitReason = () => null; export const inboundAttachmentLimitReasonFromRaw = async () => { if (globalThis.__checkPasses) return null; throw new RangeError('Array buffer allocation failed'); };"
+					: path === "incoming"
+					? "export const resolveIncomingMail = async () => globalThis.__decision ?? null; export const forwardMessage = async () => globalThis.__forwarded ?? false;"
 					: path === "cloudflare:workers"
 						? "export class DurableObject {} export const env = {};"
 						: "export default { fetch() {} };",
@@ -99,4 +103,40 @@ test("email(): a transient parse fault throws to the SMTP session and never call
 	const env = { DB: { prepare() { throw new Error("db unavailable"); } }, BUCKET: {}, INBOUND_QUEUE: { send: async () => { throw new Error("must not be queued"); } } };
 	await assert.rejects(worker.email(message, env, {}), /allocation failed/);
 	assert.deepEqual(calls, []);
+});
+
+function incoming(t, { decision, forwarded = false }) {
+	t.mock.method(console, "error", () => {});
+	globalThis.__checkPasses = true;
+	globalThis.__decision = decision;
+	globalThis.__forwarded = forwarded;
+	t.after(() => { delete globalThis.__checkPasses; delete globalThis.__decision; delete globalThis.__forwarded; });
+	const calls = { rejected: [], queued: [], stored: [] };
+	const message = {
+		from: "a@sender.test", to: "me@acme.test", rawSize: 20,
+		raw: new Response("Subject: hi\r\n\r\nbody").body,
+		headers: new Headers(),
+		setReject: (reason) => calls.rejected.push(reason),
+		forward: async () => {},
+	};
+	const env = { DB: {}, BUCKET: { put: async (key) => { calls.stored.push(key); } }, INBOUND_QUEUE: { send: async (payload) => { calls.queued.push(payload); } } };
+	return { calls, message, env };
+}
+
+test("email(): a failed forward with no mailbox is a temporary failure, nothing is queued or rejected", async (t) => {
+	const { calls, message, env } = incoming(t, { decision: { action: "forward", forwardTo: "team@elsewhere.test", keepCopy: false } });
+	await assert.rejects(worker.email(message, env, {}), /no mailbox/);
+	assert.deepEqual(calls, { rejected: [], queued: [], stored: [] });
+});
+
+test("email(): a failed forward that has a mailbox is still stored and queued", async (t) => {
+	const { calls, message, env } = incoming(t, { decision: { action: "forward", forwardTo: "team@elsewhere.test", keepCopy: false, mailbox: { mailboxId: "m1" } } });
+	await worker.email(message, env, {});
+	assert.equal(calls.queued.length, 1);
+});
+
+test("email(): a forward that went through is done", async (t) => {
+	const { calls, message, env } = incoming(t, { decision: { action: "forward", forwardTo: "team@elsewhere.test", keepCopy: false }, forwarded: true });
+	await worker.email(message, env, {});
+	assert.deepEqual(calls, { rejected: [], queued: [], stored: [] });
 });

@@ -103,6 +103,9 @@ export default {
 				// A forward rule drops the message unless it was explicitly asked to keep a copy.
 				// If the forward itself failed we still store it, so mail is never silently lost.
 				if (forwarded && !decision.keepCopy) return;
+				// The forward failed and there is no mailbox to store it in: throw (temporary SMTP failure, the sender
+				// retries) rather than queue mail the consumer can only drop.
+				if (!forwarded && !decision.mailbox) throw new Error(`Forward to ${decision.forwardTo} failed and ${message.to} has no mailbox to keep the message`);
 			}
 
 			if (!alreadyForwarded) {
