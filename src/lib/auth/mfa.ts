@@ -77,13 +77,21 @@ export async function disableMfa(env: CloudflareEnv, userId: string): Promise<vo
 /**
  * Record a TOTP step as used. The conditional update is the check: of any
  * number of concurrent requests with the same code, only one changes a row,
- * and a step at or below the last accepted one never does.
+ * and a step at or below the last accepted one never does. Our older column
+ * (totp_last_used_step, written before the 0.5.7 merge) is checked the same way,
+ * so a code used just before the deploy is not accepted a second time.
  */
 async function claimTotpStep(env: CloudflareEnv, userId: string, step: number): Promise<boolean> {
 	const claimed = await getDb(env)
 		.update(users)
 		.set({ totpLastStep: step })
-		.where(and(eq(users.id, userId), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))))
+		.where(
+			and(
+				eq(users.id, userId),
+				or(isNull(users.totpLastStep), lt(users.totpLastStep, step)),
+				or(isNull(users.totpLastUsedStep), lt(users.totpLastUsedStep, step)),
+			),
+		)
 		.returning({ id: users.id });
 	return claimed.length > 0;
 }

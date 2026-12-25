@@ -29,7 +29,7 @@ Then update the table above and put the tag and commit in the commit message.
 
 ## Where fmail differs on purpose
 
-- `users.totp_last_used_step` (0097) is unused since the 0.5.7 merge; the code uses upstream's `users.totp_last_step`. The column stays.
+- `users.totp_last_used_step` (0097) is no longer written; the code records steps in upstream's `users.totp_last_step`. `claimTotpStep` still requires the old column to be null or lower than the step, so a code used just before the deploy is refused once more. The column stays.
 - Spam strictness defaults to `normal` (Spam at 70, as before 0.5.6). Upstream defaults to `strict` (55). See migration `0104_spam_strictness_normal`.
 - Pindah imports set `forMailboxOwner` in the import spec: the administrator has no access to the customer's mailbox, and drafts are private to their author, so imported mail belongs to the mailbox owner (`src/lib/import/jobs.ts`, migration `0105_pindah_message_owner`).
 - An emailed password reset is refused for passkey-only accounts. Upstream allows it and then asks for the passkey.

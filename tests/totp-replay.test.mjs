@@ -80,6 +80,16 @@ test("a 2FA user who last signed in before the 0.5.7 merge (only our old column 
 	assert.equal(await app.verifySecondFactor(env, user, c), null);
 });
 
+test("a code used under the old column just before the deploy is refused once more, a later step still works", async (t) => {
+	const { env, sqlite } = await newDatabase(t, seed);
+	sqlite.exec(`UPDATE users SET totp_last_used_step = ${app.totpCounter(T0)} WHERE id = 'u1'`);
+	at(t, T0);
+	assert.equal(await app.verifySecondFactor(env, user, await code(T0)), null, "same step as the old column");
+	assert.equal(await app.verifySecondFactor(env, user, await code(T0 - 30_000)), null, "earlier step");
+	assert.equal(sqlite.prepare("SELECT totp_last_step AS s FROM users WHERE id = 'u1'").get().s ?? null, null, "a refused code stores nothing");
+	assert.equal(await app.verifySecondFactor(env, user, await code(T0 + 30_000)), "totp", "next step");
+});
+
 test("every path that replaces or drops the secret clears the stored step", () => {
 	assert.equal(readFileSync(new URL("../src/lib/auth/mfa.ts", import.meta.url), "utf8").match(/totpLastStep: null/g)?.length, 2, "restarting enrolment and turning it off");
 	assert.match(readFileSync(new URL("../src/app/api/auth/passkey/setup/verify/route.ts", import.meta.url), "utf8"), /totpLastStep: null/);
