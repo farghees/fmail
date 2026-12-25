@@ -54,14 +54,10 @@ Only results produced after the 2026-12-25 server restart are listed; earlier ru
 - [x] Groupware-site's own `sending.js` and relay Worker code against the local Worker: relay registration, sending setup, signed mail, replay 409, forged 401, unknown mailbox bounced
 - [x] Rollback: the pre-merge build works on the upgraded database (login, receive, list, draft, calendar)
 - [x] Full suite at `80c71d1b`: 2321 tests, 2313 pass, 6 fail (the upstream six above), 2 skipped. Main: 853 tests, 836 pass, 15 fail, 2 skipped. Three TOTP checks were added back afterwards (`tests/totp-replay.test.mjs`, 10/10)
+- [x] Review fixes (2026-12-25): `claimTotpStep` also honours `users.totp_last_used_step` (`tests/totp-replay.test.mjs`, 11/11); parse5 8.1.1 (8.0.1 threw on two lone low surrogates; `tests/email-html.test.mjs`, 21/21). Full suite 2326 tests, 2318 pass, the same 6 failures as above, 2 skipped; `tsc` clean; production build passes (Worker upload 9,491 KiB, gzip 2,521 KiB)
+- [x] Deploy runbook rehearsed on a local D1 at the live schema, including the key move, a password change with the key still valid, and the pre-merge build on the migrated database (the private deploy runbook, section 7)
 - [ ] Not run: a real Google sign-in, a real IMAP copy by Pindah (the fetch is mocked in `tests/pindah-import-owner.test.mjs`), anything against live Cloudflare or Resend
 
 ### Deploy v0.5.7
 
-1. No Pindah copy may be running: a copy queued by the old code is refused by the new access check.
-2. `npx wrangler d1 time-travel info DB` and keep the bookmark.
-3. `npx wrangler d1 migrations apply DB --remote`: it must list 18 files, `0088_message_action_undo_claims` to `0105_pindah_message_owner`. The old Worker keeps working on the new schema.
-4. `npm run deploy` (rebuilds, `.env.production` present).
-5. `npx wrangler d1 execute DB --remote --command "UPDATE users SET spam_strictness='normal'"`: accounts created between steps 3 and 4 got the column default `strict`.
-
-Rollback: `npx wrangler rollback <previous version id>`. Leave the migrations in place; restoring the bookmark would lose the mail received since.
+Follow the private deploy runbook (bookmark, no Pindah copy running, the Groupware-site key moved to its own account, migrations, deploy, post-deploy SQL, checks, rollback). It was rehearsed on a local D1 at the live schema.
