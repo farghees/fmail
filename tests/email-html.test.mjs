@@ -191,3 +191,11 @@ test("styled signatures are deterministic and editor copies are inert but export
 	assert.match(prepareEmailHtml(preview, { forOutgoing: true }).html, /\.signature\{color:red;background:url\(https:\/\/remote.example\/bg\)/);
 	assert.equal(sanitizeEditorHtml(prepareEmailHtml(preview, { forOutgoing: true }).html), preview);
 });
+
+// parse5 8.0.1 threw "Invalid code point" on two lone low surrogates in a row, so a crafted mail could not be shown.
+test("two lone low surrogates in a mail body do not make the reader throw", () => {
+	for (const body of ["\uDC00\uDC00", "<p>a\uDC00\uDC00b</p>"]) {
+		const result = prepareEmailHtml(`<html><body>${body}</body></html>`, { reader: true });
+		assert.equal(typeof result.html, "string");
+	}
+});

@@ -111,7 +111,7 @@
     "next": "16.4.6",
     "nodemailer": "^10.5.0",
     "parse-srcset": "^1.0.2",
-    "parse5": "^8.0.1",
+    "parse5": "^8.1.1",
     "pg": "^8.23.1",
     "postal-mime": "^4.2.1",
     "postgres": "^3.4.9",
