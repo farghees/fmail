@@ -63,7 +63,7 @@ export const users = sqliteTable("users", {
 	totpConfirmedAt: timestamp("totp_confirmed_at"),
 	/** Last accepted TOTP time step (unix seconds / 30); codes for this step or an earlier one are refused, so a code works once. */
 	totpLastStep: integer("totp_last_step"),
-	/** Unused since the 0.5.7 merge (totpLastStep replaced it); kept because it exists in live databases. */
+	/** No longer written since the 0.5.7 merge (totpLastStep replaced it); still read by claimTotpStep so a code used just before the deploy is refused once more. */
 	totpLastUsedStep: integer("totp_last_used_step"),
 	/**
 	 * Password sign-ins must prove a second factor (a passkey or TOTP/recovery
