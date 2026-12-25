@@ -199,3 +199,41 @@ test("two lone low surrogates in a mail body do not make the reader throw", () =
 		assert.equal(typeof result.html, "string");
 	}
 });
+
+const hostile = [
+	'<p onclick="x()" onmouseover="x()" ONFOCUS="x()" onerror=x()>a</p><img src="/api/m/a?preview=1" onerror="x()" onload="x()">',
+	'<script>x()</script><scr<script>ipt>x()</scr</script>ipt><SCRIPT SRC="/x.js"></SCRIPT>',
+	'<a href="javascript:x()">a</a><a href=" jav&#x61;script:x()">b</a><a href="java\tscript:x()">c</a><a href="JaVaScRiPt&colon;x()">d</a><a href="data:text/html,<b>x</b>">e</a><a href="vbscript:x()">f</a>',
+	'<map name="m"><area href="javascript:x()"></map><img src="javascript:x()"><div style="background:url(javascript:x())">x</div>',
+	'<svg onload="x()" viewBox="0 0 1 1"><script>x()</script><a xlink:href="javascript:x()"><text>t</text></a><animate onbegin="x()" attributeName="href" values="javascript:x()"/><set attributeName="onmouseover" to="x()"/><use href="data:image/svg+xml,x#a"/><foreignObject><iframe src="/x"></iframe><img src=x onerror="x()"></foreignObject><image href="javascript:x()"/></svg>',
+	'<math><maction actiontype="statusline#" xlink:href="javascript:x()"><mi>x</mi></maction><annotation-xml encoding="text/html"><img src=x onerror="x()"></annotation-xml><mglyph><style><img src=x onerror="x()"></style></mglyph></math>',
+	'<svg><style><img src=x onerror="x()"></style></svg><math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=x()&gt;">',
+	'<div style="width:expression(x());behavior:url(x.htc);-moz-binding:url(x.xml#b);background:url(\'javascript:x()\')">s</div><style>@import url(javascript:x());.a{background:url(https://remote.example/p)}</style>',
+	'<iframe src="/x"></iframe><object data="/x"></object><embed src="/x"><form action="/x"><input name="a"><button>b</button></form><base href="https://remote.example/"><meta http-equiv="refresh" content="0;url=/x"><link rel="stylesheet" href="/x.css">',
+];
+
+test("hostile markup keeps no script, event handler, scriptable URL, frame, form or remote style in any mode", () => {
+	const unsafe = /<script|<iframe|<object|<embed|<form|<input|<button|<base|<meta|<link|<foreignObject|<annotation-xml|\son\w+\s*=|javascript:|vbscript:|data:text\/html|expression\(|behavior\s*:|-moz-binding|@import|remote\.example/i;
+	for (const body of hostile) {
+		for (const options of [{ reader: true }, { reader: true, allowRemote: true }, { forOutgoing: true }, { editor: true }]) {
+			const result = prepareEmailHtml(`<html><body>${body}</body></html>`, options);
+			const html = options.allowRemote || options.forOutgoing || options.editor ? result.html.replace(/remote\.example/g, "") : result.html;
+			assert.doesNotMatch(html, unsafe, JSON.stringify(options) + " " + body.slice(0, 40));
+			// Whatever was kept must parse back to a tree without them too, so a second parse cannot wake anything up.
+			const again = new JSDOM(`<body>${html}</body>`).window.document;
+			assert.equal(again.querySelectorAll("script, iframe, object, embed, form, foreignObject, annotation-xml").length, 0);
+			for (const element of again.querySelectorAll("*")) for (const attribute of element.attributes) assert.doesNotMatch(attribute.name, /^on/i);
+		}
+	}
+	assert.equal(sanitizeEditorHtml(hostile[4]).match(/<script|onload|javascript:/i), null);
+});
+
+test("an ordinary received email still shows its image, link, text and styles", () => {
+	const result = prepareEmailHtml('<html><body><h1 style="color:#c00">Hello <b>Ana</b></h1><p>See <a href="https://example.com/a?b=1&c=2">our page</a></p><img src="/api/messages/m/attachments/a?preview=1" alt="logo" width="40"><table><tr><td>cell</td></tr></table></body></html>', { reader: true });
+	assert.match(result.html, /<h1 style="color:#c00">Hello <b>Ana<\/b><\/h1>/);
+	assert.match(result.html, /<a [^>]*href="https:\/\/example\.com\/a\?b=1&amp;c=2"[^>]*>our page<\/a>/);
+	assert.match(result.html, /target="_blank"/);
+	assert.match(result.html, /rel="noopener noreferrer"/);
+	assert.match(result.html, /<img [^>]*src="\/api\/messages\/m\/attachments\/a\?preview=1"/);
+	assert.match(result.html, /<td>cell<\/td>/);
+});
