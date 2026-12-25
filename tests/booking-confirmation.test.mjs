@@ -14,7 +14,7 @@ await build({
 	outdir: dir, outExtension: { ".js": ".mjs" }, bundle: true, platform: "node", format: "esm", logLevel: "silent",
 	alias: { "@": join(root, "src") },
 });
-const { buildBookingCalendarFile, buildBookingConfirmation, formatBookingWhen, parseConfirmationTemplateInput, pickGuestLocale, renderBookingTemplate, DEFAULT_CONFIRMATION_SUBJECT, DEFAULT_CONFIRMATION_BODY } = await import(pathToFileURL(join(dir, "c.mjs")).href);
+const { buildBookingCalendarFile, buildBookingConfirmation, formatBookingWhen, parseConfirmationTemplateInput, pickGuestLocale, renderBookingTemplate, DEFAULT_CONFIRMATION_SUBJECT, DEFAULT_CONFIRMATION_BODY, BOOKING_TEMPLATE_PLACEHOLDERS } = await import(pathToFileURL(join(dir, "c.mjs")).href);
 
 const startsAt = new Date("2026-11-17T13:00:00Z");
 const endsAt = new Date("2026-11-17T13:30:00Z");
@@ -57,18 +57,16 @@ test("a template fills known placeholders, leaves others as written and drops li
 });
 
 test("the event's subject and body replace the default, each on its own", () => {
-	const guest = { ...content, eventName: "Beratung", guestName: "Ana\nBcc: x@evil.test", location: "Telefon", notes: "Preise" };
+	const guest = { ...content, eventName: "Beratung", guestName: "Ana", location: "Telefon", notes: "Preise" };
 	const custom = buildBookingConfirmation(guest, "de", { subject: "Termin am {when} für {guestName}", body: "Hallo {guestName},\nwir sehen uns {when} ({location}).\n{notes}" });
-	assert.equal(custom.subject, "Termin am Dienstag, 17. November 2026, 14:00–14:30 (Europe/Berlin) für Ana Bcc: x@evil.test");
-	assert.equal(custom.text, "Hallo Ana Bcc: x@evil.test,\nwir sehen uns Dienstag, 17. November 2026, 14:00–14:30 (Europe/Berlin) (Telefon).\nPreise");
+	assert.equal(custom.subject, "Termin am Dienstag, 17. November 2026, 14:00–14:30 (Europe/Berlin) für Ana");
+	assert.equal(custom.text, "Hallo Ana,\nwir sehen uns Dienstag, 17. November 2026, 14:00–14:30 (Europe/Berlin) (Telefon).");
 	const subjectOnly = buildBookingConfirmation(guest, "de", { subject: "Ihr Termin", body: "" });
 	assert.equal(subjectOnly.subject, "Ihr Termin");
 	assert.match(subjectOnly.text, /^Hi Ana/);
 	const bodyOnly = buildBookingConfirmation(guest, "de", { subject: "", body: "Danke!" });
 	assert.equal(bodyOnly.subject, "Confirmed: Beratung with Paul");
 	assert.equal(bodyOnly.text, "Danke!");
-	assert.equal(buildBookingConfirmation(guest, "de", { subject: "{notes}", body: "" }).subject, "Preise");
-	assert.equal(buildBookingConfirmation({ ...guest, notes: "" }, "de", { subject: "{notes}", body: "" }).subject, "Confirmed: Beratung with Paul");
 });
 
 test("confirmation fields in a booking event request are optional, trimmed and bounded", () => {
@@ -86,4 +84,58 @@ test("the calendar file is a plain event to add, not a meeting request", () => {
 	assert.match(ics, /\r\nMETHOD:PUBLISH\r\n/);
 	assert.match(ics, /\r\nDTSTART:20261117T130000Z\r\nDTEND:20261117T133000Z\r\n/);
 	assert.doesNotMatch(ics, /ORGANIZER|ATTENDEE|RSVP/);
+});
+
+const greeting = (guestName) => buildBookingConfirmation({ ...content, guestName }).text.split("\n")[0];
+const said = (guestName) => greeting(guestName).slice("Hi ".length, -1);
+
+const realNames = [
+	["Muhammad Ali bin Abu Bakar"], ["Siti Nurhaliza binti Tarudin"], ["Ravi a/l Subramaniam"], ["Devi A/P Kumar"], ["Raju S/O Muthu"], ["Kumar d/o Ramasamy"],
+	["Dato' Sri Ahmad Zahid"], ["Ts. Dr. Lim Wei Jie"], ["Patrick O'Brien"], ["Jean-Luc Picard"], ["Nur-Aisyah O\u2019Connor"], ["Maria Jos\u00E9 da Silva"],
+	["Ali @ Abu"], ["Tan Ah Kow @ Alex Tan"], ["Mohd.Faizal", "Mohd. Faizal"], ["S.Kumar", "S. Kumar"], ["J.R.R. Tolkien", "J. R. R. Tolkien"],
+	["\u062F.\u0645\u062D\u0645\u062F", "\u062F. \u0645\u062D\u0645\u062F"], ["\u0645\u062D\u0645\u062F \u0628\u0646 \u0639\u0628\u062F \u0627\u0644\u0644\u0647"], ["\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u0639\u0644\u06CC"],
+	["\u674E \u5C0F\u9F8D"], ["\u9648\u5927\u6587"], ["\u738B\u5C0F\u660E, Jr."],
+	["\u0BAE\u0BC1\u0BB0\u0BC1\u0B95\u0BA9\u0BCD \u0B9A\u0BC1\u0BAA\u0BCD\u0BB0\u0BAE\u0BA3\u0BBF\u0BAF\u0BAE\u0BCD"], ["\u0B95\u0BBE\u0BB0\u0BCD\u0BA4\u0BCD\u0BA4\u0BBF\u0B95\u0BCD a/p \u0BB0\u0BBE\u0B9C\u0BBE"],
+];
+test("ordinary names are kept; a dot glued to the next word gets a space so it cannot read as a web address", () => {
+	for (const [name, shown = name] of realNames) assert.equal(said(name), shown, name);
+});
+
+const attacks = [
+	"paypal\u200B.com/login", "paypal\u00AD.com/login", "cafe\u0301.com", "example.\u092D\u093E\u0930\u0924/pay", "//1.1.1.1/pay", "paypal\u3002com/login", "paypal\u3002com",
+	"Win RM5000 call +60123456789 now", "Ana https://evil.example/pay", "pay@evil.example", "Ana pay@evil.example", "www.evil.example", "evil.com/x", "t.me/x", "mailto:a@b.co", "<b>x</b>", "[p](http://e.co)",
+	"Ana\r\nBcc: x@evil.test\r\nSubject: hacked", "Ana\u2800now", "Ana\u0007x", "Ana\u202Egnp.exe", "A".repeat(61), "\u0B95\u0BC1".repeat(61), "Ali@Abu", "a/b", "evil.com\\pay", "Ana (call now)", 'Ana "Abu"',
+];
+test("a name that is not plain words becomes guest as a whole, and nothing in what is left can read as a link", () => {
+	for (const name of attacks) {
+		const shown = said(name);
+		assert.doesNotMatch(shown, /[\p{L}\p{M}]\.[\p{L}\p{M}]|[\p{Cf}\p{Cc}\u2800\d/:<>\\]|@(?! )/u, JSON.stringify(name));
+		assert.ok(shown === "guest" || /^[\p{L}\p{M}. ]+$/u.test(shown), JSON.stringify([name, shown]));
+	}
+	for (const name of attacks.filter((name) => !["paypal\u3002com", "cafe\u0301.com", "www.evil.example", "Ana\u202Egnp.exe"].includes(name))) assert.equal(said(name), "guest", JSON.stringify(name));
+	assert.equal(said("paypal\u3002com"), "paypal. com");
+	assert.equal(said("cafe\u0301.com"), "caf\u00E9. com");
+	assert.equal(said("www.evil.example"), "www. evil. example");
+	assert.equal(said("Ana\u202Egnp.exe"), "Anagnp. exe");
+});
+
+test("sixty characters pass and sixty-one do not, counting whole characters", () => {
+	assert.equal(said("\u0B95\u0BC1".repeat(60)), "\u0B95\u0BC1".repeat(60));
+	assert.equal(said("A".repeat(60)), "A".repeat(60));
+	assert.equal(said("\u0B95\u0BC1".repeat(61)), "guest");
+});
+
+test("the same limits hold in a custom subject and body", () => {
+	const custom = buildBookingConfirmation({ ...content, guestName: "Ana https://evil.example pay@evil.example" }, "en-GB", { subject: "For {guestName}", body: "Dear {guestName}" });
+	assert.equal(custom.subject, "For guest");
+	assert.equal(custom.text, "Dear guest");
+});
+
+test("the guest never receives the booker's notes, even from a template that asks for {notes}", () => {
+	const guest = { ...content, notes: "Pay now at evil.com/pay", location: "Phone" };
+	const custom = buildBookingConfirmation(guest, "en-GB", { subject: "About {notes}", body: "Hi {guestName}\n{notes}\nNotes: {notes}\nBye {when}" });
+	assert.equal(custom.subject, "Confirmed: Intro call with Paul");
+	assert.doesNotMatch(custom.text, /evil|Pay now|\{notes\}|Notes:/);
+	assert.match(custom.text, /^Hi Ana\nBye /);
+	assert.ok(!BOOKING_TEMPLATE_PLACEHOLDERS.includes("notes"));
 });

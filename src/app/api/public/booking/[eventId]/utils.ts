@@ -6,14 +6,6 @@ import type { BookingEventRecord } from "@/lib/booking/types";
 import { getEnv } from "@/lib/cloudflare";
 import { parseBookingHostIds } from "@/lib/booking/hosts";
 
-export function parseBookingGuestEmails(value: unknown, bookerEmail: string): string[] | null {
-	if (value === undefined || value === "") return [];
-	if (typeof value !== "string" || value.length > 2000) return null;
-	const emails = value.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-	if (emails.length > 20 || emails.some((email) => email.length > 254 || !/^\S+@\S+\.\S+$/.test(email))) return null;
-	return [...new Set(emails.filter((email) => email !== bookerEmail))];
-}
-
 export async function loadPublicBookingEvent(eventId: string, username?: string | null) {
 	const db = getDb(getEnv());
 	const [matchedUser] = username ? await db.select({ id: users.id }).from(users).where(and(eq(users.bookingUsername, username.toLowerCase()), eq(users.disabled, false), eq(users.calendarEnabled, true))).limit(1) : [];

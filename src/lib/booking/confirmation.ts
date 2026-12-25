@@ -30,7 +30,7 @@ async function findHostMailbox(env: CloudflareEnv, userId: string): Promise<{ id
  */
 export async function sendBookingConfirmation(
 	env: CloudflareEnv,
-	input: { event: BookingEventRecord; hostName: string; guestName: string; guestEmail: string; notes: string; startsAt: string; endsAt: string; locale?: string; publicOrigin?: string },
+	input: { event: BookingEventRecord; hostName: string; guestName: string; guestEmail: string; startsAt: string; endsAt: string; locale?: string; publicOrigin?: string },
 ): Promise<boolean> {
 	try {
 		const mailbox = await findHostMailbox(env, input.event.userId);
@@ -46,7 +46,6 @@ export async function sendBookingConfirmation(
 			hostName: input.hostName,
 			guestName: input.guestName,
 			location: input.event.location,
-			notes: input.notes,
 			startsAt,
 			endsAt,
 			timeZone: input.event.timeZone,

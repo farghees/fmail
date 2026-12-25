@@ -5,14 +5,13 @@ export type BookingConfirmationContent = {
 	hostName: string;
 	guestName: string;
 	location: string;
-	notes: string;
 	startsAt: Date;
 	endsAt: Date;
 	timeZone: string;
 };
 
 /** The names a confirmation can use as {placeholder}. */
-export const BOOKING_TEMPLATE_PLACEHOLDERS = ["guestName", "eventName", "hostName", "when", "location", "notes"] as const;
+export const BOOKING_TEMPLATE_PLACEHOLDERS = ["guestName", "eventName", "hostName", "when", "location"] as const;
 export type BookingTemplatePlaceholder = (typeof BOOKING_TEMPLATE_PLACEHOLDERS)[number];
 export type BookingConfirmationTemplate = { subject: string; body: string };
 
@@ -20,9 +19,9 @@ export const CONFIRMATION_SUBJECT_MAX = 200;
 export const CONFIRMATION_BODY_MAX = 5000;
 
 /**
- * The built-in confirmation, used for whichever of subject and body an event leaves empty. It deliberately leaves out
- * {notes}: the booking page is public, so the booker's free text must not appear in mail sent from the host's address
- * unless the host chose to put it there in a custom template.
+ * The built-in confirmation, used for whichever of subject and body an event leaves empty. The booker's notes are never
+ * part of it: the booking page is public and the booker picks the recipient, so their free text must not appear in
+ * mail sent from the host's address. The host reads the notes in their own calendar entry.
  */
 export const DEFAULT_CONFIRMATION_SUBJECT = "Confirmed: {eventName} with {hostName}";
 export const DEFAULT_CONFIRMATION_BODY = [
@@ -99,16 +98,46 @@ export function parseConfirmationTemplateInput(value: unknown): BookingConfirmat
 	return { subject: cleanSubject, body: cleanBody };
 }
 
+const GUEST_NAME_MAX = 60;
+const graphemes = new Intl.Segmenter();
+// ZWNJ and ZWJ are kept only between letters, where Persian, Arabic and Indic names need them.
+const JOINER_NOT_BETWEEN_LETTERS = /(?<![\p{L}\p{M}])[\u200C\u200D]|[\u200C\u200D](?![\p{L}\p{M}])/gu;
+const DOT_LOOKALIKES = /[\u3002\uFF61\uFF0E\u2024\u2027\u0589\u06D4\u0701\u0702\uFE52]/g;
+const SLASH_FORM = /(?<![\p{L}\p{M}])(?:a\/[lp]|[sd]\/o)(?![\p{L}\p{M}])/giu;
+const PLAIN_NAME = /^[\p{L}\p{M}\u200C\u200D ,.'\u2019\u2010-]*$/u;
+
+/**
+ * The booker is anonymous and picks the recipient, and the confirmation goes out in the host's name, so the name is
+ * only used when it is plain words. After NFKC and the removal of invisible characters it may hold letters, marks,
+ * spaces, apostrophes, hyphens, dots, commas, a lone "@" (Ali @ Abu) and the slash of a/l, a/p, s/o, d/o. A dot glued
+ * to the next word gets a space ("Mohd.Faizal" reads "Mohd. Faizal") so no word can be a web address. Anything else
+ * (digits, other slashes, colons, brackets, quotes, an "@" inside a word) or more than 60 characters means "guest"
+ * for the whole name, rather than a name with words cut out. The calendar entry keeps the name as typed.
+ */
+export function safeGuestName(name: string): string {
+	const text = name
+		.normalize("NFKC")
+		.replace(/\p{Default_Ignorable_Code_Point}/gu, (char) => (char === "\u200C" || char === "\u200D" ? char : ""))
+		.replace(JOINER_NOT_BETWEEN_LETTERS, "")
+		.replace(DOT_LOOKALIKES, ".")
+		.replace(/\.(?=[\p{L}\p{M}])/gu, ". ")
+		.replace(/\s+/g, " ")
+		.trim();
+	const rest = text.replace(/(^| )@(?= |$)/g, "$1").replace(SLASH_FORM, "a");
+	if (!text || !PLAIN_NAME.test(rest) || Array.from(graphemes.segment(text)).length > GUEST_NAME_MAX) return "guest";
+	return text;
+}
+
 /** The guest confirmation: the event's own subject and body where set, the default template otherwise. */
 export function buildBookingConfirmation(content: BookingConfirmationContent, locale = FALLBACK_LOCALE, template?: BookingConfirmationTemplate | null): { subject: string; text: string } {
-	// The booker is anonymous: keep their name on one line so it cannot add lines to the message or subject.
 	const values = {
-		guestName: content.guestName.replace(/\s+/g, " ").trim(),
+		guestName: safeGuestName(content.guestName),
 		eventName: content.eventName,
 		hostName: content.hostName,
 		when: formatBookingWhen(content.startsAt, content.endsAt, content.timeZone, locale),
 		location: content.location,
-		notes: content.notes,
+		// Known so a saved template that still says {notes} renders it as nothing instead of as written.
+		notes: "",
 	};
 	// A guest's name can go into the subject, so keep it on one header line whatever they typed.
 	const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
