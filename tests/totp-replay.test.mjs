@@ -63,6 +63,28 @@ test("the code that confirmed enrolment cannot sign in afterwards", async (t) =>
 	assert.equal(await app.verifySecondFactor(env, user, await code(T0 + 30_000)), "totp");
 });
 
+test("a wrong code never consumes the step", async (t) => {
+	const { env, sqlite } = await newDatabase(t, seed);
+	at(t, T0);
+	assert.equal(await app.verifySecondFactor(env, user, "000000"), null);
+	assert.equal(sqlite.prepare("SELECT totp_last_step AS s FROM users WHERE id = 'u1'").get().s ?? null, null);
+	assert.equal(await app.verifySecondFactor(env, user, await code(T0)), "totp");
+});
+
+test("a 2FA user who last signed in before the 0.5.7 merge (only our old column set) signs in, once per code", async (t) => {
+	const { env, sqlite } = await newDatabase(t, seed);
+	sqlite.exec(`UPDATE users SET totp_last_used_step = ${app.totpCounter(T0) - 10} WHERE id = 'u1'`);
+	at(t, T0);
+	const c = await code(T0);
+	assert.equal(await app.verifySecondFactor(env, user, c), "totp");
+	assert.equal(await app.verifySecondFactor(env, user, c), null);
+});
+
+test("every path that replaces or drops the secret clears the stored step", () => {
+	assert.equal(readFileSync(new URL("../src/lib/auth/mfa.ts", import.meta.url), "utf8").match(/totpLastStep: null/g)?.length, 2, "restarting enrolment and turning it off");
+	assert.match(readFileSync(new URL("../src/app/api/auth/passkey/setup/verify/route.ts", import.meta.url), "utf8"), /totpLastStep: null/);
+});
+
 test("turning TOTP off clears the stored step", async (t) => {
 	const { env, sqlite } = await newDatabase(t, seed);
 	at(t, T0);

@@ -53,3 +53,15 @@ Only results produced after the 2026-12-25 server restart are listed; earlier ru
 - [x] Real browser against a local Worker and an upgraded local D1, both hostnames: branding, Google sign-up form (the Google callback itself was simulated by its database row), AI off for Free, password login, TOTP (enrol, reuse refused), logout, live receive, mock-Resend send, Drive upload and quota, Pindah job creation, 8 admin and settings pages
 - [x] Groupware-site's own `sending.js` and relay Worker code against the local Worker: relay registration, sending setup, signed mail, replay 409, forged 401, unknown mailbox bounced
 - [x] Rollback: the pre-merge build works on the upgraded database (login, receive, list, draft, calendar)
+- [x] Full suite at `80c71d1b`: 2321 tests, 2313 pass, 6 fail (the upstream six above), 2 skipped. Main: 853 tests, 836 pass, 15 fail, 2 skipped. Three TOTP checks were added back afterwards (`tests/totp-replay.test.mjs`, 10/10)
+- [ ] Not run: a real Google sign-in, a real IMAP copy by Pindah (the fetch is mocked in `tests/pindah-import-owner.test.mjs`), anything against live Cloudflare or Resend
+
+### Deploy v0.5.7
+
+1. No Pindah copy may be running: a copy queued by the old code is refused by the new access check.
+2. `npx wrangler d1 time-travel info DB` and keep the bookmark.
+3. `npx wrangler d1 migrations apply DB --remote`: it must list 18 files, `0088_message_action_undo_claims` to `0105_pindah_message_owner`. The old Worker keeps working on the new schema.
+4. `npm run deploy` (rebuilds, `.env.production` present).
+5. `npx wrangler d1 execute DB --remote --command "UPDATE users SET spam_strictness='normal'"`: accounts created between steps 3 and 4 got the column default `strict`.
+
+Rollback: `npx wrangler rollback <previous version id>`. Leave the migrations in place; restoring the bookmark would lose the mail received since.
